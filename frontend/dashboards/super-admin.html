@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Admin Dashboard | OX SMARTVOTE (OX7)</title>
+
+  <!-- Bootstrap 5 CSS -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+  <!-- Bootstrap Icons -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    rel="stylesheet"
+  />
+  <!-- OX7 Custom Stylesheet -->
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+
+  <!-- ==================== NAVBAR ==================== -->
+  <nav class="navbar navbar-expand-lg ox-navbar sticky-top">
+    <div class="container">
+      <a class="ox-brand" href="../index.html">
+        <span class="ox-brand-badge">OX7</span>
+        <span>OX SMARTVOTE</span>
+      </a>
+
+      <button
+        class="navbar-toggler border-0 shadow-none"
+        type="button"
+        data-bs-toggle="collapse"
+        data-bs-target="#oxSuperAdminNav"
+        aria-controls="oxSuperAdminNav"
+        aria-expanded="false"
+        aria-label="Toggle navigation"
+      >
+        <span class="navbar-toggler-icon"></span>
+      </button>
+
+      <div class="collapse navbar-collapse" id="oxSuperAdminNav">
+        <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
+          <li class="nav-item">
+            <a class="nav-link ox-nav-link active" href="super-admin.html">Super Admin</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link ox-nav-link" href="organization-admin.html">Org Admin</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link ox-nav-link" href="auditor.html">Integrity Center</a>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="btn btn-ox-outline btn-sm px-3" id="superLogoutBtn">
+              <i class="bi bi-box-arrow-right me-1"></i> Logout
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ==================== SUPER ADMIN WORKSPACE ==================== -->
+  <main class="py-4 py-md-5">
+    <div class="container">
+
+      <!-- Top Governance Banner -->
+      <div class="ox-preview-card mb-4">
+        <div class="row align-items-center g-3">
+          <div class="col-12 col-lg-8">
+            <span class="badge bg-primary bg-opacity-25 text-info border border-info border-opacity-25 mb-2" id="superRoleBadge">
+              GLOBAL GOVERNANCE • SUPER ADMIN / SENIOR ADMIN
+            </span>
+            <h2 class="fw-bold text-white mb-1">Platform Control &amp; Multi-Organization Registry</h2>
+            <p class="small text-secondary mb-0">
+              Onboard institutions with dedicated Org Admin logins, enforce organization-wise data isolation, and monitor platform integrity.
+            </p>
+          </div>
+          <div class="col-12 col-lg-4 text-lg-end">
+            <a href="auditor.html" class="btn btn-ox-primary btn-sm">
+              <i class="bi bi-shield-check me-1"></i>Open Integrity Center
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div id="superAlert"></div>
+
+      <!-- KPI Cards -->
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Organizations</div>
+            <div class="fs-3 fw-bold text-primary" id="kpiOrgTotal">0</div>
+            <small class="text-muted">In SQLite registry</small>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Active Tenants</div>
+            <div class="fs-3 fw-bold text-success" id="kpiOrgActive">0</div>
+            <small class="text-muted">Isolation enforced</small>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Security Model</div>
+            <div class="fs-6 fw-bold text-info">Zero-Link Ballots</div>
+            <small class="text-muted">No admin can view votes</small>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Role Portals</div>
+            <div class="fs-6 fw-bold text-dark">7 RBAC Roles</div>
+            <small class="text-muted">Platform active</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-4">
+        <!-- Left: Add New Organization -->
+        <div class="col-12 col-lg-4">
+          <div class="ox-card p-4">
+            <h5 class="fw-bold mb-3">
+              <i class="bi bi-building-add text-primary me-2"></i>Register Organization
+            </h5>
+            <div id="orgCreateAlert"></div>
+            <form id="createOrgForm" novalidate>
+              <div class="mb-2">
+                <label for="newOrgName" class="form-label small fw-semibold">Organization Name *</label>
+                <input type="text" class="form-control form-control-sm" id="newOrgName" placeholder="e.g. PSG Tech Council" required />
+              </div>
+              <div class="mb-2">
+                <label for="newOrgCode" class="form-label small fw-semibold">Organization Code (Optional)</label>
+                <input type="text" class="form-control form-control-sm" id="newOrgCode" placeholder="Auto e.g. OX-PSG-2026" />
+              </div>
+              <div class="mb-3">
+                <label for="newOrgType" class="form-label small fw-semibold">Type</label>
+                <select class="form-select form-select-sm" id="newOrgType">
+                  <option value="College / University">College / University</option>
+                  <option value="Student Club">Student Club</option>
+                  <option value="Association">Association</option>
+                  <option value="Independent Org">Independent Org</option>
+                </select>
+              </div>
+
+              <hr class="my-3" />
+              <div class="small fw-bold text-secondary mb-2">
+                <i class="bi bi-person-badge me-1"></i>Create Separate Org Admin (Optional)
+              </div>
+              <div class="mb-2">
+                <label for="newOrgAdminName" class="form-label small fw-semibold">Admin Full Name</label>
+                <input type="text" class="form-control form-control-sm" id="newOrgAdminName" placeholder="e.g. Dr. Ramesh" />
+              </div>
+              <div class="mb-2">
+                <label for="newOrgAdminEmail" class="form-label small fw-semibold">Admin Email</label>
+                <input type="email" class="form-control form-control-sm" id="newOrgAdminEmail" placeholder="admin@psgtech.edu" />
+              </div>
+              <div class="mb-3">
+                <label for="newOrgAdminPassword" class="form-label small fw-semibold">Admin Password (min 8 chars)</label>
+                <input type="password" class="form-control form-control-sm" id="newOrgAdminPassword" placeholder="Assign initial password" />
+              </div>
+
+              <div class="d-grid">
+                <button type="submit" class="btn btn-ox-primary btn-sm" id="addOrgSubmitBtn">
+                  <i class="bi bi-plus-circle me-1"></i>Add Organization
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Right: Organization Registry Table & Quick Portal Switcher -->
+        <div class="col-12 col-lg-8 d-flex flex-column gap-4">
+          <div class="ox-card p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h5 class="fw-bold mb-0">Isolated Organization Registry (SQLite Live)</h5>
+                <small class="text-muted">Each organization runs in its own isolated election namespace</small>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="refreshOrgsBtn">
+                <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+              </button>
+            </div>
+
+            <div class="table-responsive">
+              <table class="table align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Code</th>
+                    <th>Organization</th>
+                    <th>Admin ID(s)</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="orgRegistryTable"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Quick Portal Links -->
+          <div class="ox-card p-4">
+            <h5 class="fw-bold mb-3">Quick Role Portal Navigation</h5>
+            <div class="row g-2">
+              <div class="col-6 col-md-3 d-grid">
+                <a href="organization-admin.html" class="btn btn-ox-outline btn-sm">Org Admin</a>
+              </div>
+              <div class="col-6 col-md-3 d-grid">
+                <a href="candidate.html" class="btn btn-ox-outline btn-sm">Candidate</a>
+              </div>
+              <div class="col-6 col-md-3 d-grid">
+                <a href="voter.html" class="btn btn-ox-outline btn-sm">Voter Booth</a>
+              </div>
+              <div class="col-6 col-md-3 d-grid">
+                <a href="auditor.html" class="btn btn-ox-outline btn-sm">Auditor</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="ox-footer mt-5">
+    <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
+      <span>&copy; <span data-ox-year></span> OX SMARTVOTE (OX7)</span>
+      <div class="d-flex gap-3">
+        <a href="../index.html">Home</a>
+        <a href="../pages/results/results.html">Results</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Bootstrap 5 JS Bundle -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- OX7 Core JS -->
+  <script src="../js/main.js"></script>
+
+  <!-- Super Admin Logic (SQLite API Connected) -->
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      const session = typeof getSession === "function" ? getSession() : null;
+      const role = session?.role || "";
+      const isAuthorized = Boolean(session?.token && (role === "super_admin" || role === "senior_admin"));
+
+      if (session?.uniqueIdentifier) {
+        document.getElementById("superRoleBadge").textContent =
+          `GLOBAL GOVERNANCE • ${session.uniqueIdentifier} (${role.toUpperCase()})`;
+      }
+
+      if (!isAuthorized) {
+        showAlert(
+          "superAlert",
+          "Please sign in as Super Admin (OX-SUPER-01 / Pass@123) or Senior Admin (OX-SNR-01) on the Login page to manage organizations in SQLite.",
+          "warning"
+        );
+      }
+
+      function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text == null ? "" : String(text);
+        return div.innerHTML;
+      }
+
+      function buildAutoCode(name) {
+        const clean = name.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 5) || "ORG";
+        const suffix = Math.floor(10 + Math.random() * 90);
+        return `OX-${clean}-${suffix}`;
+      }
+
+      async function loadOrgs() {
+        const tbody = document.getElementById("orgRegistryTable");
+        if (!isAuthorized) {
+          tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted small py-3">Login as Super Admin to view live SQLite organizations.</td></tr>`;
+          return;
+        }
+
+        try {
+          const res = await apiRequest("/organizations");
+          const orgs = res.organizations || [];
+
+          document.getElementById("kpiOrgTotal").textContent = orgs.length;
+          document.getElementById("kpiOrgActive").textContent = orgs.filter((o) => o.status === "ACTIVE").length;
+
+          tbody.innerHTML = "";
+          if (orgs.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted small py-3">No organizations found.</td></tr>`;
+            return;
+          }
+
+          orgs.forEach((o) => {
+            const isActive = o.status === "ACTIVE";
+            const adminsText = (o.admin_ids && o.admin_ids.length > 0)
+              ? o.admin_ids.map(escapeHtml).join(", ")
+              : "<span class='text-muted'>None</span>";
+
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+              <td><span class="badge bg-light text-dark border">${escapeHtml(o.code)}</span></td>
+              <td>
+                <div class="fw-semibold small">${escapeHtml(o.name)}</div>
+                <small class="text-muted">${escapeHtml(o.type)}</small>
+              </td>
+              <td class="small font-monospace">${adminsText}</td>
+              <td><span class="badge ${isActive ? "text-bg-success" : "text-bg-secondary"}">${escapeHtml(o.status)}</span></td>
+              <td class="text-end">
+                <button
+                  type="button"
+                  class="btn btn-sm ${isActive ? "btn-outline-warning" : "btn-outline-success"} toggle-org-btn"
+                  data-id="${o.id}"
+                  data-next="${isActive ? "SUSPENDED" : "ACTIVE"}"
+                >
+                  ${isActive ? "Suspend" : "Activate"}
+                </button>
+              </td>
+            `;
+            tbody.appendChild(tr);
+          });
+
+          document.querySelectorAll(".toggle-org-btn").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              try {
+                await apiRequest(`/organizations/${btn.dataset.id}/status`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ status: btn.dataset.next })
+                });
+                showAlert("superAlert", `Organization status updated to ${btn.dataset.next}.`, "info");
+                await loadOrgs();
+              } catch (err) {
+                showAlert("superAlert", err.message, "danger");
+              }
+            });
+          });
+        } catch (err) {
+          showAlert("superAlert", `Failed to load organizations: ${err.message}`, "danger");
+        }
+      }
+
+      document.getElementById("createOrgForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!isAuthorized) {
+          showAlert("orgCreateAlert", "Sign in as Super Admin (OX-SUPER-01) first.", "warning");
+          return;
+        }
+
+        const name = document.getElementById("newOrgName").value.trim();
+        const rawCode = document.getElementById("newOrgCode").value.trim().toUpperCase();
+        const code = rawCode || buildAutoCode(name);
+        const type = document.getElementById("newOrgType").value;
+
+        const adminName = document.getElementById("newOrgAdminName").value.trim();
+        const adminEmail = document.getElementById("newOrgAdminEmail").value.trim();
+        const adminPassword = document.getElementById("newOrgAdminPassword").value;
+
+        if (!name) {
+          showAlert("orgCreateAlert", "Please enter Organization Name.", "warning");
+          return;
+        }
+
+        const payload = { name, code, type };
+        if (adminEmail || adminPassword) {
+          if (!adminEmail || adminPassword.length < 8) {
+            showAlert("orgCreateAlert", "To create an Org Admin, provide Admin Email and at least 8-character password.", "warning");
+            return;
+          }
+          payload.admin_name = adminName || `${name} Admin`;
+          payload.admin_email = adminEmail;
+          payload.admin_password = adminPassword;
+        }
+
+        try {
+          const res = await apiRequest("/organizations", {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
+          document.getElementById("createOrgForm").reset();
+          const adminMsg = res.admin_unique_id
+            ? ` Admin Login ID: ${res.admin_unique_id}`
+            : "";
+          showAlert("orgCreateAlert", `Organization "${res.name}" (${res.code}) created in SQLite!${adminMsg}`, "success");
+          await loadOrgs();
+        } catch (err) {
+          showAlert("orgCreateAlert", err.message, "danger");
+        }
+      });
+
+      document.getElementById("refreshOrgsBtn").addEventListener("click", loadOrgs);
+
+      document.getElementById("superLogoutBtn").addEventListener("click", () => {
+        if (typeof clearSession === "function") clearSession();
+        window.location.href = "../index.html";
+      });
+
+      await loadOrgs();
+    });
+  </script>
+</body>
+</html>

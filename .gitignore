@@ -1,0 +1,18 @@
+# Python & Virtual Environment
+venv/
+backend/venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets & Local SQLite Database
+.env
+backend/.env
+backend/instance/
+*.db
+*.key
+
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.db

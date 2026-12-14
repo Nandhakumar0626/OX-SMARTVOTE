@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voter Dashboard &amp; Ballot | OX SMARTVOTE (OX7)</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+
+  <nav class="navbar navbar-expand-lg ox-navbar sticky-top">
+    <div class="container">
+      <a class="ox-brand" href="../index.html">
+        <span class="ox-brand-badge">OX7</span>
+        <span>OX SMARTVOTE</span>
+      </a>
+      <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#oxVoterNav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="oxVoterNav">
+        <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
+          <li class="nav-item"><a class="nav-link ox-nav-link active" href="voter.html">Ballot Booth</a></li>
+          <li class="nav-item"><a class="nav-link ox-nav-link" href="../pages/receipts/receipt.html">My QR Receipt</a></li>
+          <li class="nav-item"><a class="nav-link ox-nav-link" href="../pages/results/results.html">Live Results</a></li>
+          <li class="nav-item">
+            <button type="button" class="btn btn-ox-outline btn-sm px-3" id="logoutBtn">
+              <i class="bi bi-box-arrow-right me-1"></i> Exit Session
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main class="py-4 py-md-5">
+    <div class="container">
+
+      <div class="ox-preview-card mb-4">
+        <div class="row align-items-center g-3">
+          <div class="col-12 col-lg-8">
+            <div class="d-flex flex-wrap gap-2 mb-2">
+              <span class="badge bg-primary bg-opacity-25 text-info border border-info border-opacity-25" id="orgBadge">
+                ORG: OX-DEMO-2026
+              </span>
+              <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25" id="syncSourceBadge">
+                <i class="bi bi-database-check me-1"></i>Connecting...
+              </span>
+            </div>
+            <h2 class="fw-bold text-white mb-1" id="electionTitleHeading">Student Council General Election 2026</h2>
+            <p class="small text-secondary mb-0" id="voterIdentityText">
+              Verified Voter Session • One Person, One Vote Enforced
+            </p>
+          </div>
+          <div class="col-12 col-lg-4 text-lg-end">
+            <div class="p-3 rounded-3 d-inline-block text-start" style="background: rgba(255,255,255,0.06);">
+              <div class="small text-secondary">Ballot Status</div>
+              <div class="fw-bold fs-6 text-warning" id="voteStatusText">
+                <i class="bi bi-hourglass-split me-1"></i>Ready to Vote
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="voterAlert"></div>
+
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+          <h4 class="fw-bold mb-1">Official Candidates &amp; Digital Manifestos</h4>
+          <p class="text-muted small mb-0">
+            Review manifestos or compare promises side by side before casting your encrypted ballot.
+          </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-ox-outline" data-bs-toggle="modal" data-bs-target="#compareModal">
+            <i class="bi bi-columns-gap me-1"></i> Compare Manifestos
+          </button>
+          <a href="../pages/receipts/receipt.html" class="btn btn-ox-outline d-none" id="viewReceiptShortcut">
+            <i class="bi bi-qr-code me-1"></i> View QR Receipt
+          </a>
+        </div>
+      </div>
+
+      <div class="row g-4" id="candidateList"></div>
+
+    </div>
+  </main>
+
+  <!-- Manifesto Modal -->
+  <div class="modal fade" id="manifestoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header">
+          <div>
+            <h5 class="modal-title fw-bold" id="mCandidateName">Candidate Manifesto</h5>
+            <small class="text-muted" id="mCandidateMeta"></small>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="fw-semibold text-primary mb-2" id="mCandidateSlogan"></p>
+          <p class="text-muted small mb-3" id="mCandidateBio"></p>
+          <h6 class="fw-bold small text-uppercase text-secondary">Key Promises</h6>
+          <ul class="list-group list-group-flush mb-0" id="mCandidatePromises"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compare Modal -->
+  <div class="modal fade" id="compareModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Side-by-Side Manifesto Comparison</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="table-responsive">
+            <table class="table table-bordered align-middle mb-0" id="compareTable"></table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Vote Modal -->
+  <div class="modal fade" id="confirmVoteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold"><i class="bi bi-shield-lock text-primary me-2"></i>Confirm Anonymous Vote</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted">Casting encrypted ballot for:</p>
+          <div class="p-3 rounded-3 bg-light border mb-3">
+            <div class="fw-bold fs-5" id="confirmCandidateName"></div>
+            <div class="small text-muted" id="confirmCandidateParty"></div>
+          </div>
+          <div class="alert alert-warning small mb-0">
+            <strong>One Person, One Vote:</strong> Your choice is encrypted and cannot be changed once cast.
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ox-outline" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-success fw-semibold" id="finalCastBtn">
+            <i class="bi bi-check2-circle me-1"></i>Cast Encrypted Vote
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="ox-footer mt-5">
+    <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
+      <span>&copy; <span data-ox-year></span> OX SMARTVOTE (OX7)</span>
+      <div class="d-flex gap-3">
+        <a href="../index.html">Home</a>
+        <a href="../pages/receipts/receipt.html">Verify Receipt</a>
+        <a href="../pages/results/results.html">Results</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/main.js"></script>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      const session = getSession() || { orgCode: "OX-DEMO-2026", user: { identifier: "DEMO" }, isPreview: true };
+      const orgCode = session.orgCode || "OX-DEMO-2026";
+      const voterId = session.user?.identifier || session.user?.mobile || "DEMO";
+
+      document.getElementById("orgBadge").textContent = `ORG: ${orgCode}`;
+      document.getElementById("voterIdentityText").textContent =
+        `Verified Voter: ${voterId} • One Person, One Vote Enforced`;
+
+      let candidates = [];
+      let electionTitle = "Student Council General Election 2026";
+      let selectedCandidate = null;
+      let voted = false;
+
+      const confirmModal = new bootstrap.Modal(document.getElementById("confirmVoteModal"));
+      const manifestoModal = new bootstrap.Modal(document.getElementById("manifestoModal"));
+
+      function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text == null ? "" : String(text);
+        return div.innerHTML;
+      }
+
+      async function loadFromBackend() {
+        try {
+          const data = await apiRequest(`/elections/active?org_code=${encodeURIComponent(orgCode)}`);
+          electionTitle = data.election.title;
+          candidates = data.candidates || [];
+          document.getElementById("electionTitleHeading").textContent = electionTitle;
+          document.getElementById("syncSourceBadge").innerHTML =
+            '<i class="bi bi-database-check me-1"></i>Live SQLite Connected';
+        } catch (err) {
+          candidates = [];
+          document.getElementById("syncSourceBadge").innerHTML =
+            '<i class="bi bi-exclamation-circle me-1"></i>Backend Offline';
+          showAlert("voterAlert", `Unable to load election (${err.message}).`, "danger");
+        }
+        renderCompareTable();
+        renderCandidates();
+      }
+
+      function renderCandidates() {
+        const list = document.getElementById("candidateList");
+        list.innerHTML = "";
+        if (voted) {
+          document.getElementById("voteStatusText").className = "fw-bold fs-6 text-success";
+          document.getElementById("voteStatusText").innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Vote Recorded';
+          document.getElementById("viewReceiptShortcut").classList.remove("d-none");
+        }
+
+        candidates.forEach((c) => {
+          const col = document.createElement("div");
+          col.className = "col-12 col-md-6 col-lg-4";
+          const card = document.createElement("div");
+          card.className = "ox-card ox-card-hover p-4 h-100 d-flex flex-column justify-content-between";
+          const photoHtml = c.photo
+            ? `<img src="${escapeHtml(c.photo)}" alt="${escapeHtml(c.name)}" class="rounded-circle border object-fit-cover" style="width: 52px; height: 52px;" />`
+            : `<span class="ox-icon-box"><i class="bi bi-person-badge"></i></span>`;
+          card.innerHTML = `
+            <div>
+              <div class="d-flex justify-content-between align-items-start mb-3">
+                ${photoHtml}
+                <span class="badge bg-light text-dark border">${escapeHtml(c.id)}</span>
+              </div>
+              <h5 class="fw-bold mb-1">${escapeHtml(c.name)}</h5>
+              <div class="small text-primary fw-semibold mb-1">${escapeHtml(c.party || "Independent")}</div>
+              <div class="small text-muted mb-3">${escapeHtml(c.department)}</div>
+              <p class="small text-secondary mb-3">"${escapeHtml(c.slogan)}"</p>
+            </div>
+            <div class="d-grid gap-2 pt-2 border-top">
+              <button type="button" class="btn btn-ox-outline btn-sm view-manifesto-btn" data-id="${escapeHtml(c.id)}">
+                <i class="bi bi-file-earmark-text me-1"></i>Read Manifesto
+              </button>
+              <button type="button" class="btn btn-ox-primary btn-sm vote-now-btn" data-id="${escapeHtml(c.id)}" ${voted ? "disabled" : ""}>
+                <i class="bi bi-check2-square me-1"></i>${voted ? "Already Voted" : "Vote for Candidate"}
+              </button>
+            </div>
+          `;
+          col.appendChild(card);
+          list.appendChild(col);
+        });
+
+        document.querySelectorAll(".view-manifesto-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const cand = candidates.find((x) => x.id === btn.dataset.id);
+            if (!cand) return;
+            document.getElementById("mCandidateName").textContent = cand.name;
+            document.getElementById("mCandidateMeta").textContent = `${cand.party} • ${cand.department}`;
+            document.getElementById("mCandidateSlogan").textContent = `"${cand.slogan}"`;
+            document.getElementById("mCandidateBio").textContent = cand.bio || "";
+            const ul = document.getElementById("mCandidatePromises");
+            ul.innerHTML = "";
+            (cand.promises || []).forEach((p) => {
+              const li = document.createElement("li");
+              li.className = "list-group-item small";
+              li.innerHTML = `<i class="bi bi-check2 text-success me-2"></i>${escapeHtml(p)}`;
+              ul.appendChild(li);
+            });
+            manifestoModal.show();
+          });
+        });
+
+        document.querySelectorAll(".vote-now-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            selectedCandidate = candidates.find((x) => x.id === btn.dataset.id);
+            if (!selectedCandidate) return;
+            document.getElementById("confirmCandidateName").textContent = selectedCandidate.name;
+            document.getElementById("confirmCandidateParty").textContent = selectedCandidate.party;
+            confirmModal.show();
+          });
+        });
+      }
+
+      function renderCompareTable() {
+        const table = document.getElementById("compareTable");
+        const rows = [
+          { label: "Party / Team", key: "party", root: true },
+          { label: "Academics & Labs", key: "academics" },
+          { label: "Student Welfare", key: "welfare" },
+          { label: "Transparency", key: "transparency" },
+          { label: "Campus Events", key: "events" }
+        ];
+        let thead = `<thead class="table-light"><tr><th>Focus Area</th>`;
+        candidates.forEach((c) => { thead += `<th>${escapeHtml(c.name)}</th>`; });
+        thead += `</tr></thead>`;
+        let tbody = `<tbody>`;
+        rows.forEach((r) => {
+          tbody += `<tr><td class="fw-semibold small">${escapeHtml(r.label)}</td>`;
+          candidates.forEach((c) => {
+            const val = r.root ? c[r.key] : (c.compare && c.compare[r.key]) || "--";
+            tbody += `<td class="small">${escapeHtml(val)}</td>`;
+          });
+          tbody += `</tr>`;
+        });
+        tbody += `</tbody>`;
+        table.innerHTML = thead + tbody;
+      }
+
+      document.getElementById("finalCastBtn").addEventListener("click", async () => {
+        if (!selectedCandidate) return;
+        if (!session.token) {
+          showAlert("voterAlert", "Please verify via Voter Verification Portal first so a real Voter JWT is issued.", "warning");
+          confirmModal.hide();
+          return;
+        }
+        try {
+          const res = await apiRequest("/voting/cast", {
+            method: "POST",
+            body: JSON.stringify({ candidate_id: selectedCandidate.id })
+          });
+          const r = res.receipt;
+          localStorage.setItem("ox7_latest_receipt", JSON.stringify({
+            receiptCode: r.receipt_code,
+            orgCode,
+            electionTitle: r.election_title,
+            ledgerHash: r.ballot_hash,
+            timestamp: r.issued_at,
+            status: r.status,
+            qrImage: r.qr_image
+          }));
+          voted = true;
+          confirmModal.hide();
+          renderCandidates();
+          showAlert("voterAlert", `Encrypted vote cast! Receipt: ${r.receipt_code}`, "success");
+          setTimeout(() => { window.location.href = "../pages/receipts/receipt.html"; }, 1000);
+        } catch (err) {
+          confirmModal.hide();
+          showAlert("voterAlert", err.message, "danger");
+        }
+      });
+
+      document.getElementById("logoutBtn").addEventListener("click", () => {
+        clearSession();
+        window.location.href = "../index.html";
+      });
+
+      await loadFromBackend();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Voting Receipt | OX SMARTVOTE (OX7)</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+
+  <style>
+    .ox-qr-frame {
+      display: inline-flex;
+      padding: 1rem;
+      background: #ffffff;
+      border-radius: 14px;
+      border: 1px solid var(--ox-border);
+      box-shadow: var(--ox-shadow-sm);
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav class="navbar navbar-expand-lg ox-navbar sticky-top no-print">
+    <div class="container">
+      <a class="ox-brand" href="../../index.html">
+        <span class="ox-brand-badge">OX7</span>
+        <span>OX SMARTVOTE</span>
+      </a>
+      <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#oxReceiptNav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="oxReceiptNav">
+        <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
+          <li class="nav-item"><a class="nav-link ox-nav-link" href="../../dashboards/voter.html">Ballot Booth</a></li>
+          <li class="nav-item"><a class="nav-link ox-nav-link active" href="receipt.html">QR Receipt</a></li>
+          <li class="nav-item"><a class="nav-link ox-nav-link" href="../results/results.html">Live Results</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main class="py-4 py-md-5">
+    <div class="container">
+      <div class="row justify-content-center g-4">
+
+        <div class="col-12 col-lg-7">
+          <div class="ox-card p-4 p-md-5">
+            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-4 pb-3 border-bottom">
+              <div>
+                <span class="badge bg-success bg-opacity-10 text-success mb-2">
+                  <i class="bi bi-patch-check-fill me-1"></i> Cryptographic Proof
+                </span>
+                <h3 class="fw-bold mb-0">Official Vote Receipt</h3>
+              </div>
+              <span class="badge text-bg-dark px-3 py-2" id="receiptStatusBadge">VERIFIED</span>
+            </div>
+
+            <div id="receiptAlert"></div>
+
+            <div class="row align-items-center g-4">
+              <div class="col-12 col-md-5 text-center">
+                <div class="ox-qr-frame mb-2">
+                  <div id="qrCodeBox"></div>
+                </div>
+                <div class="small text-muted">Scan QR to inspect Receipt ID &amp; Hash</div>
+              </div>
+
+              <div class="col-12 col-md-7">
+                <div class="mb-3">
+                  <div class="small text-muted">Receipt Code</div>
+                  <div class="fw-bold fs-5 text-primary" id="rCode">--</div>
+                </div>
+                <div class="mb-3">
+                  <div class="small text-muted">Organization &amp; Election</div>
+                  <div class="fw-semibold" id="rElection">--</div>
+                  <div class="small text-secondary" id="rOrg">--</div>
+                </div>
+                <div class="mb-3">
+                  <div class="small text-muted">Timestamp (UTC)</div>
+                  <div class="small fw-semibold" id="rTime">--</div>
+                </div>
+                <div>
+                  <div class="small text-muted">Ballot Inclusion Hash (SHA-256)</div>
+                  <code class="small d-block text-break bg-light p-2 rounded border" id="rHash">--</code>
+                </div>
+              </div>
+            </div>
+
+            <div class="alert alert-info small mt-4 mb-4">
+              <i class="bi bi-shield-lock-fill me-1"></i>
+              <strong>Ballot Secrecy Guarantee:</strong> This receipt proves your encrypted ballot exists in the SQLite ballot box without revealing whom you voted for.
+            </div>
+
+            <div class="d-flex flex-column flex-sm-row gap-2 no-print">
+              <button type="button" class="btn btn-ox-primary" onclick="window.print()">
+                <i class="bi bi-printer me-1"></i> Print / Save PDF
+              </button>
+              <a href="../results/results.html" class="btn btn-ox-outline">
+                <i class="bi bi-bar-chart-line me-1"></i> View Live Results
+              </a>
+              <a href="../../index.html" class="btn btn-ox-outline ms-sm-auto">
+                <i class="bi bi-house me-1"></i> Home
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 col-lg-5 no-print">
+          <div class="ox-card p-4 h-100">
+            <h5 class="fw-bold mb-2"><i class="bi bi-search text-primary me-2"></i>Verify Any Receipt Code</h5>
+            <p class="small text-muted mb-3">
+              Checks SQLite directly to verify that the ballot hash exists in the encrypted ballot box.
+            </p>
+            <form id="verifyReceiptForm" class="mb-3" novalidate>
+              <div class="input-group">
+                <input type="text" class="form-control" id="searchReceiptInput" placeholder="e.g. OX7-RCPT-..." required />
+                <button class="btn btn-ox-primary" type="submit">Verify</button>
+              </div>
+            </form>
+            <div id="verifyResultBox"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <footer class="ox-footer mt-5 no-print">
+    <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
+      <span>&copy; <span data-ox-year></span> OX SMARTVOTE (OX7)</span>
+      <div class="d-flex gap-3">
+        <a href="../../index.html">Home</a>
+        <a href="../results/results.html">Live Results</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="../../js/main.js"></script>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const savedRaw = localStorage.getItem("ox7_latest_receipt");
+      if (!savedRaw) {
+        document.getElementById("receiptStatusBadge").textContent = "NONE";
+        showAlert("receiptAlert", "No recent vote receipt stored in this browser. Enter any Receipt Code on the right to verify on SQLite.", "info");
+      }
+      const currentReceipt = savedRaw ? JSON.parse(savedRaw) : {
+        receiptCode: "--",
+        orgCode: "OX-DEMO-2026",
+        electionTitle: "--",
+        ledgerHash: "--",
+        timestamp: new Date().toISOString(),
+        status: "NONE"
+      };
+
+      document.getElementById("rCode").textContent = currentReceipt.receiptCode;
+      document.getElementById("rElection").textContent = currentReceipt.electionTitle;
+      document.getElementById("rOrg").textContent = `Organization: ${currentReceipt.orgCode}`;
+      document.getElementById("rTime").textContent = new Date(currentReceipt.timestamp).toUTCString();
+      document.getElementById("rHash").textContent = currentReceipt.ledgerHash;
+      document.getElementById("receiptStatusBadge").textContent = currentReceipt.status;
+      document.getElementById("searchReceiptInput").value = currentReceipt.receiptCode;
+
+      const qrBox = document.getElementById("qrCodeBox");
+      if (currentReceipt.qrImage) {
+        const img = document.createElement("img");
+        img.src = currentReceipt.qrImage;
+        img.alt = "Vote Receipt QR Code";
+        img.style.width = "170px";
+        img.style.height = "170px";
+        qrBox.appendChild(img);
+      } else {
+        new QRCode(qrBox, {
+          text: JSON.stringify({ receipt: currentReceipt.receiptCode, hash: currentReceipt.ledgerHash.slice(0, 24) }),
+          width: 170,
+          height: 170
+        });
+      }
+
+      document.getElementById("verifyReceiptForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const code = document.getElementById("searchReceiptInput").value.trim().toUpperCase();
+        if (!code) return;
+        try {
+          const res = await apiRequest(`/receipts/verify/${encodeURIComponent(code)}`);
+          showAlert("verifyResultBox", `Verified in SQLite! ${res.receipt_code} — Status: ${res.status}`, "success");
+        } catch (err) {
+          showAlert("verifyResultBox", err.message, "danger");
+        }
+      });
+    });
+  </script>
+</body>
+</html>

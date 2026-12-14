@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OX SMARTVOTE (OX7) | Intelligent &amp; Tamper-Evident E-Voting Platform</title>
+
+  <!-- Bootstrap 5 CSS -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  />
+  <!-- Bootstrap Icons -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    rel="stylesheet"
+  />
+  <!-- OX7 Custom Stylesheet -->
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- ==================== NAVBAR ==================== -->
+  <nav class="navbar navbar-expand-lg ox-navbar sticky-top">
+    <div class="container">
+      <a class="ox-brand" href="index.html">
+        <span class="ox-brand-badge">OX7</span>
+        <span>OX SMARTVOTE</span>
+      </a>
+
+      <button
+        class="navbar-toggler border-0 shadow-none"
+        type="button"
+        data-bs-toggle="collapse"
+        data-bs-target="#oxMainNav"
+        aria-controls="oxMainNav"
+        aria-expanded="false"
+        aria-label="Toggle navigation"
+      >
+        <span class="navbar-toggler-icon"></span>
+      </button>
+
+      <div class="collapse navbar-collapse" id="oxMainNav">
+        <ul class="navbar-nav mx-auto mb-2 mb-lg-0 gap-lg-1">
+          <li class="nav-item">
+            <a class="nav-link ox-nav-link" href="index.html">Home</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link ox-nav-link" href="#features">Features</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link ox-nav-link" href="#workflow">How It Works</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link ox-nav-link" href="#roles">User Roles</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link ox-nav-link" href="#security">Integrity</a>
+          </li>
+        </ul>
+
+        <div class="d-flex flex-column flex-sm-row gap-2">
+          <a href="login.html" class="btn btn-ox-outline btn-sm px-3 py-2">
+            <i class="bi bi-shield-lock me-1"></i> Admin / Staff Login
+          </a>
+          <a href="pages/verification/voter-otp.html" class="btn btn-ox-primary btn-sm px-3 py-2">
+            <i class="bi bi-shield-check me-1"></i> Vote Now
+          </a>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ==================== HERO SECTION ==================== -->
+  <header class="ox-hero">
+    <div class="container">
+      <div class="row align-items-center g-4 g-lg-5">
+        <!-- Left Content -->
+        <div class="col-12 col-lg-7">
+          <span class="ox-pill mb-3">
+            <i class="bi bi-shield-lock-fill"></i>
+            OX7 • Multi-Organization E-Voting Platform
+          </span>
+
+          <h1 class="ox-hero-title mb-3">
+            Intelligent, Privacy-Preserving &amp;
+            <span class="ox-text-gradient">Tamper-Evident</span> E-Voting
+          </h1>
+
+          <p class="lead text-secondary mb-4">
+            Built for colleges, universities, clubs, and associations. Voters
+            verify quickly via <strong>Email OTP</strong> or <strong>Dual-Iris Biometric Verification</strong> (MediaPipe FaceMesh + cosine similarity duplicate blocking), backed by Fernet-encrypted ballots and an append-only SHA-256 ledger.
+          </p>
+
+          <div class="d-flex flex-column flex-sm-row gap-3 mb-3">
+            <a href="pages/verification/voter-otp.html" class="btn btn-ox-primary">
+              <i class="bi bi-check2-circle me-2"></i>Vote Now (OTP / Iris)
+            </a>
+            <a href="pages/verification/face-liveness.html" class="btn btn-ox-outline">
+              <i class="bi bi-eye me-2"></i>Iris Biometric Kiosk
+            </a>
+          </div>
+
+          <div class="mb-4 small">
+            New college or organization?
+            <a href="register.html" class="fw-semibold text-primary">Onboard your organization here</a>
+          </div>
+
+          <div class="row g-3 pt-2">
+            <div class="col-6 col-sm-4">
+              <div class="fw-bold fs-5 text-dark">Zero-Link</div>
+              <small class="text-muted">Voter identity separated from ballot</small>
+            </div>
+            <div class="col-6 col-sm-4">
+              <div class="fw-bold fs-5 text-dark">OTP + Iris</div>
+              <small class="text-muted">Email OTP &amp; Dual-Iris duplicate check</small>
+            </div>
+            <div class="col-12 col-sm-4">
+              <div class="fw-bold fs-5 text-dark">Append-Only</div>
+              <small class="text-muted">Hash-chained audit ledger</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Security Preview Card -->
+        <div class="col-12 col-lg-5">
+          <div class="ox-preview-card">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+              <span class="small text-uppercase text-info fw-semibold">
+                Integrity Center Snapshot
+              </span>
+              <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25">
+                <span class="ox-status-dot me-1"></span> Verified Ready
+              </span>
+            </div>
+
+            <div class="p-3 rounded-3 mb-3" style="background: rgba(255,255,255,0.05);">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small text-light-emphasis">Identity Isolation</span>
+                <span class="badge text-bg-primary">Enforced</span>
+              </div>
+              <div class="small text-secondary">
+                Anonymous ballots cannot be traced back to receipts or admins.
+              </div>
+            </div>
+
+            <div class="p-3 rounded-3 mb-3" style="background: rgba(255,255,255,0.05);">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small text-light-emphasis">AI Anomaly Watch</span>
+                <span class="badge text-bg-info">Active</span>
+              </div>
+              <div class="small text-secondary">
+                Monitors burst voting, IP/device anomalies &amp; suspicious spikes.
+              </div>
+            </div>
+
+            <div class="p-3 rounded-3" style="background: rgba(255,255,255,0.05);">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small text-light-emphasis">Ledger Chain &amp; QR Receipt</span>
+                <span class="badge text-bg-success">SHA-256 Linked</span>
+              </div>
+              <div class="small text-secondary">
+                Every cast event appends an immutable proof hash for public audit.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== CORE FEATURES ==================== -->
+  <section id="features" class="ox-section">
+    <div class="container">
+      <div class="text-center mx-auto mb-5" style="max-width: 680px;">
+        <span class="ox-pill mb-2">Finalized Architecture</span>
+        <h2 class="fw-bold mb-2">16 Core Capabilities in One Platform</h2>
+        <p class="text-muted mb-0">
+          Every module is designed for strong privacy, high election transparency,
+          and smooth usability across mobile, tablet, and laptop screens.
+        </p>
+      </div>
+
+      <div class="row g-4">
+        <div class="col-12 col-md-6 col-lg-4">
+          <div class="ox-card ox-card-hover p-4 h-100">
+            <div class="ox-icon-box mb-3"><i class="bi bi-eye"></i></div>
+            <h5 class="fw-bold">Email OTP &amp; Iris Biometrics</h5>
+            <p class="text-muted small mb-0">
+              Admin-selectable Email OTP or MediaPipe Dual-Iris Biometric tracking (468 &amp; 473) with 4x zoom &amp; duplicate blocking.
+            </p>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-lg-4">
+          <div class="ox-card ox-card-hover p-4 h-100">
+            <div class="ox-icon-box success mb-3"><i class="bi bi-incognito"></i></div>
+            <h5 class="fw-bold">Anonymous Encrypted Ballots</h5>
+            <p class="text-muted small mb-0">
+              Strict one-person, one-vote enforcement while storing encrypted
+              ballot records completely separate from voter identity.
+            </p>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-lg-4">
+          <div class="ox-card ox-card-hover p-4 h-100">
+            <div class="ox-icon-box info mb-3"><i class="bi bi-link-45deg"></i></div>
+            <h5 class="fw-bold">Tamper-Evident Ledger &amp; Replay</h5>
+            <p class="text-muted small mb-0">
+              Append-only hash-chained ledger, Integrity Center verification,
+              and chronological election activity replay for auditors.
+            </p>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-lg-4">
+          <div class="ox-card ox-card-hover p-4 h-100">
+            <div class="ox-icon-box warning mb-3"><i class="bi bi-robot"></i></div>
+            <h5 class="fw-bold">AI Suspicious Activity Detection</h5>
+            <p class="text-muted small mb-0">
+              Python ML anomaly engine flags unusual voting bursts, repeated
+              verification failures, and irregular participation patterns.
+            </p>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-lg-4">
+          <div class="ox-card ox-card-hover p-4 h-100">
+            <div class="ox-icon-box mb-3"><i class="bi bi-file-earmark-richtext"></i></div>
+            <h5 class="fw-bold">Candidate Profiles &amp; Comparison</h5>
+            <p class="text-muted small mb-0">
+              Voters explore candidate profiles, read digital manifestos, and
+              compare promises side by side before casting a vote.
+            </p>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-lg-4">
+          <div class="ox-card ox-card-hover p-4 h-100">
+            <div class="ox-icon-box success mb-3"><i class="bi bi-qr-code-scan"></i></div>
+            <h5 class="fw-bold">QR Receipts &amp; Controlled Offline</h5>
+            <p class="text-muted small mb-0">
+              Instant QR verification receipts (never exposing ballot choice)
+              plus controlled offline booth sync with conflict logging.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== HOW IT WORKS ==================== -->
+  <section id="workflow" class="ox-section ox-section-muted">
+    <div class="container">
+      <div class="text-center mx-auto mb-5" style="max-width: 640px;">
+        <span class="ox-pill mb-2">End-to-End Flow</span>
+        <h2 class="fw-bold mb-2">How an Election Runs on OX SMARTVOTE</h2>
+        <p class="text-muted mb-0">
+          Simple for voters, auditable by independent observers.
+        </p>
+      </div>
+
+      <div class="row g-4">
+        <div class="col-12 col-md-6 col-lg-3">
+          <div class="ox-card p-4 h-100">
+            <div class="d-flex align-items-center gap-3 mb-3">
+              <span class="ox-step-num">1</span>
+              <h6 class="fw-bold mb-0">Org Setup &amp; Roster</h6>
+            </div>
+            <p class="text-muted small mb-0">
+              Organization Admin configures isolated elections, candidates, and
+              digital manifestos.
+            </p>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-lg-3">
+          <div class="ox-card p-4 h-100">
+            <div class="d-flex align-items-center gap-3 mb-3">
+              <span class="ox-step-num">2</span>
+              <h6 class="fw-bold mb-0">Email OTP or Iris Scan</h6>
+            </div>
+            <p class="text-muted small mb-0">
+              Voter verifies via 6-digit Email OTP or webcam Dual-Iris Biometric check (blocking duplicate voters automatically).
+            </p>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-lg-3">
+          <div class="ox-card p-4 h-100">
+            <div class="d-flex align-items-center gap-3 mb-3">
+              <span class="ox-step-num">3</span>
+              <h6 class="fw-bold mb-0">Encrypted Cast</h6>
+            </div>
+            <p class="text-muted small mb-0">
+              Ballot is encrypted and stored anonymously without linking to the
+              voter, while one-vote status is locked.
+            </p>
+          </div>
+        </div>
+
+        <div class="col-12 col-md-6 col-lg-3">
+          <div class="ox-card p-4 h-100">
+            <div class="d-flex align-items-center gap-3 mb-3">
+              <span class="ox-step-num">4</span>
+              <h6 class="fw-bold mb-0">QR Proof &amp; Audit</h6>
+            </div>
+            <p class="text-muted small mb-0">
+              Voter gets a QR receipt; Auditors inspect the append-only ledger,
+              AI alerts, and Integrity Center.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== USER ROLES ==================== -->
+  <section id="roles" class="ox-section">
+    <div class="container">
+      <div class="row align-items-center g-4">
+        <div class="col-12 col-lg-5">
+          <span class="ox-pill mb-2">Strict RBAC &amp; Isolation</span>
+          <h2 class="fw-bold mb-3">7 Dedicated Role Perspectives</h2>
+          <p class="text-muted">
+            Every organization's data stays strictly isolated. Permissions are
+            scoped by role so no single administrator can alter ballots or view
+            how any voter voted.
+          </p>
+          <a href="login.html" class="btn btn-ox-primary mt-2">
+            Go to Role Login <i class="bi bi-arrow-right ms-1"></i>
+          </a>
+        </div>
+
+        <div class="col-12 col-lg-7">
+          <div class="row g-3">
+            <div class="col-12 col-sm-6">
+              <div class="ox-card p-3 h-100">
+                <div class="fw-bold text-primary mb-1">Super Admin &amp; Senior Admin</div>
+                <small class="text-muted">Platform governance, multi-org onboarding, system health &amp; oversight.</small>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6">
+              <div class="ox-card p-3 h-100">
+                <div class="fw-bold text-primary mb-1">Organization Admin &amp; Election Officer</div>
+                <small class="text-muted">Manage org elections, voter rolls, verification rules &amp; live turnout.</small>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6">
+              <div class="ox-card p-3 h-100">
+                <div class="fw-bold text-success mb-1">Voter</div>
+                <small class="text-muted">Verify via Email OTP or Iris Biometric scan, compare manifestos, cast encrypted vote.</small>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6">
+              <div class="ox-card p-3 h-100">
+                <div class="fw-bold text-info mb-1">Candidate &amp; Independent Auditor</div>
+                <small class="text-muted">Publish digital manifestos; verify ledger integrity, AI alerts &amp; replay logs.</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== INTEGRITY BANNER ==================== -->
+  <section id="security" class="ox-section pt-0">
+    <div class="container">
+      <div class="ox-preview-card p-4 p-md-5">
+        <div class="row align-items-center g-4">
+          <div class="col-12 col-lg-8">
+            <h3 class="fw-bold mb-2">Privacy + Verifiability Without Compromise</h3>
+            <p class="text-secondary mb-0">
+              OX SMARTVOTE is engineered with separate voter
+              and anonymous ballot storage, cryptographic ledger chaining, and
+              tamper-evident audit trails.
+            </p>
+          </div>
+          <div class="col-12 col-lg-4 text-lg-end">
+            <a href="pages/verification/voter-otp.html" class="btn btn-ox-primary">
+              Try Voter Verification <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="ox-footer">
+    <div class="container">
+      <div class="row g-4 align-items-center">
+        <div class="col-12 col-md-6">
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="ox-brand-badge">OX7</span>
+            <span class="fw-bold text-white">OX SMARTVOTE</span>
+          </div>
+          <p class="small mb-0 text-secondary">
+            An Intelligent, Secure, Privacy-Preserving &amp; Tamper-Evident E-Voting Platform.
+          </p>
+        </div>
+
+        <div class="col-12 col-md-6 text-md-end">
+          <div class="d-flex flex-wrap gap-3 justify-content-md-end mb-2 small">
+            <a href="#features">Features</a>
+            <a href="#workflow">Workflow</a>
+            <a href="#roles">Roles</a>
+            <a href="pages/verification/voter-otp.html">Voter Verification</a>
+            <a href="login.html">Login</a>
+            <a href="register.html">Register</a>
+          </div>
+          <small class="text-secondary">
+            &copy; <span data-ox-year></span> OX SMARTVOTE (OX7). All rights reserved.
+          </small>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Bootstrap 5 JS Bundle -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- OX7 Core JS -->
+  <script src="js/main.js"></script>
+</body>
+</html>

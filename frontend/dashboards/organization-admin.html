@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Organization Admin Dashboard | OX SMARTVOTE (OX7)</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+
+  <nav class="navbar navbar-expand-lg ox-navbar sticky-top">
+    <div class="container">
+      <a class="ox-brand" href="../index.html">
+        <span class="ox-brand-badge">OX7</span>
+        <span>OX SMARTVOTE</span>
+      </a>
+      <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#oxOrgAdminNav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="oxOrgAdminNav">
+        <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
+          <li class="nav-item"><a class="nav-link ox-nav-link active" href="organization-admin.html">Admin Console</a></li>
+          <li class="nav-item"><a class="nav-link ox-nav-link" href="../pages/verification/voter-otp.html">Voter Verification</a></li>
+          <li class="nav-item"><a class="nav-link ox-nav-link" href="../pages/results/results.html">Live Results</a></li>
+          <li class="nav-item">
+            <button type="button" class="btn btn-ox-outline btn-sm px-3" id="adminLogoutBtn">
+              <i class="bi bi-box-arrow-right me-1"></i> Logout
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main class="py-4 py-md-5">
+    <div class="container">
+
+      <div class="ox-preview-card mb-4">
+        <div class="row align-items-center g-3">
+          <div class="col-12 col-lg-8">
+            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 mb-2" id="adminOrgBadge">
+              ORG: OX-DEMO-2026 • Strict Isolation Active
+            </span>
+            <h2 class="fw-bold text-white mb-1">Organization Admin &amp; Election Officer Console</h2>
+            <p class="small text-secondary mb-0">
+              Configure elections, choose Email OTP or Iris Biometric mode, manage candidates, and sync offline booths.
+            </p>
+          </div>
+          <div class="col-12 col-lg-4 text-lg-end">
+            <a href="../pages/verification/voter-otp.html" class="btn btn-ox-primary btn-sm">
+              <i class="bi bi-shield-check me-1"></i>Test Voter Portal
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div id="adminAlert"></div>
+
+      <!-- KPI Row -->
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Active Election</div>
+            <div class="fw-bold text-primary text-truncate" id="kpiElectionTitle">--</div>
+            <small class="text-success" id="kpiElectionStatus">Status: --</small>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Verification Mode</div>
+            <div class="fw-bold text-info text-truncate" id="kpiVerifyMode">--</div>
+            <small class="text-muted">Org Admin controlled</small>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Candidates</div>
+            <div class="fs-3 fw-bold" id="kpiCandidateCount">0</div>
+            <small class="text-muted">In SQLite database</small>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Offline Sync Batches</div>
+            <div class="fs-3 fw-bold text-dark" id="kpiSyncCount">0</div>
+            <small class="text-muted">Reconciled packets</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-4">
+        <!-- Left Column: Election Config + Issue Voter Pass + Face Enroll + Candidate Form -->
+        <div class="col-12 col-lg-5 d-flex flex-column gap-4">
+
+          <!-- Election Config Form -->
+          <div class="ox-card p-4" id="electionPolicyCard">
+            <h5 class="fw-bold mb-3"><i class="bi bi-calendar-event text-primary me-2"></i>Election &amp; Verification Policy</h5>
+            <div id="electionFormAlert"></div>
+            <form id="electionForm" novalidate>
+              <div class="mb-2">
+                <label for="eTitle" class="form-label small fw-semibold">Election Title *</label>
+                <input type="text" class="form-control form-control-sm" id="eTitle" required />
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-6">
+                  <label for="eStatus" class="form-label small fw-semibold">Status</label>
+                  <select class="form-select form-select-sm" id="eStatus">
+                    <option value="LIVE">LIVE</option>
+                    <option value="UPCOMING">UPCOMING</option>
+                    <option value="CLOSED">CLOSED</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label for="eVerifyMode" class="form-label small fw-semibold">Verification Mode</label>
+                  <select class="form-select form-select-sm" id="eVerifyMode">
+                    <option value="EMAIL_OTP">Email OTP</option>
+                    <option value="IRIS_BIOMETRIC">Iris Biometric Verification</option>
+                  </select>
+                </div>
+              </div>
+              <div class="d-grid mt-3">
+                <button type="submit" class="btn btn-ox-primary btn-sm" id="saveElectionBtn">
+                  <i class="bi bi-save me-1"></i>Save Election &amp; Policy
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Launch Iris Biometric Kiosk -->
+          <div class="ox-card p-4">
+            <h5 class="fw-bold mb-2"><i class="bi bi-eye text-primary me-2"></i>Iris Biometric Voting Kiosk</h5>
+            <p class="small text-muted mb-3">
+              Zero pre-stored registration required! MediaPipe FaceMesh detects dual-iris landmarks (468 &amp; 473) and blocks duplicate votes automatically via cosine similarity (&ge; 65%).
+            </p>
+            <div class="d-grid">
+              <a href="../pages/verification/face-liveness.html" id="openIrisKioskBtn" class="btn btn-ox-outline btn-sm">
+                <i class="bi bi-camera-video me-1"></i>Launch Iris Biometric Booth
+              </a>
+            </div>
+          </div>
+
+          <!-- Add / Edit Candidate Form -->
+          <div class="ox-card p-4" id="candFormCard">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h5 class="fw-bold mb-0" id="candFormTitle"><i class="bi bi-person-plus text-primary me-2"></i>Add / Edit Candidate</h5>
+              <button type="button" class="btn btn-link btn-sm p-0" id="cancelEditBtn">Clear</button>
+            </div>
+            <div id="candFormAlert"></div>
+            <form id="candidateForm" novalidate>
+              <div class="row g-2 mb-2">
+                <div class="col-4">
+                  <label for="cId" class="form-label small fw-semibold">ID (Optional)</label>
+                  <input type="text" class="form-control form-control-sm" id="cId" placeholder="CAND-104" />
+                </div>
+                <div class="col-8">
+                  <label for="cName" class="form-label small fw-semibold">Candidate Name *</label>
+                  <input type="text" class="form-control form-control-sm" id="cName" required />
+                </div>
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-6">
+                  <label for="cParty" class="form-label small fw-semibold">Party / Team (Optional)</label>
+                  <input type="text" class="form-control form-control-sm" id="cParty" placeholder="Independent" />
+                </div>
+                <div class="col-6">
+                  <label for="cDept" class="form-label small fw-semibold">Department</label>
+                  <input type="text" class="form-control form-control-sm" id="cDept" placeholder="B.E. CSE" />
+                </div>
+              </div>
+              <div class="mb-2">
+                <label for="cSlogan" class="form-label small fw-semibold">Slogan</label>
+                <input type="text" class="form-control form-control-sm" id="cSlogan" />
+              </div>
+              <div class="mb-2">
+                <label for="cPromises" class="form-label small fw-semibold">Promises (comma separated)</label>
+                <textarea class="form-control form-control-sm" id="cPromises" rows="2"></textarea>
+              </div>
+              <div class="mb-2">
+                <label for="cPhoto" class="form-label small fw-semibold">Candidate Photo (Optional)</label>
+                <div class="d-flex align-items-center gap-2">
+                  <input type="file" class="form-control form-control-sm" id="cPhoto" accept="image/*" />
+                  <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="clearCandPhotoBtn">Remove</button>
+                </div>
+                <div class="mt-2 d-none" id="candPhotoPreviewWrap">
+                  <img id="cPhotoPreview" alt="Candidate preview" class="rounded border object-fit-cover" style="width: 56px; height: 56px;" />
+                </div>
+              </div>
+              <div class="d-grid">
+                <button type="submit" class="btn btn-success btn-sm fw-semibold" id="saveCandBtn">
+                  <i class="bi bi-check2-circle me-1"></i>Save Candidate to DB
+                </button>
+              </div>
+            </form>
+          </div>
+
+        </div>
+
+        <!-- Right Column: Candidate Roster + Controlled Offline Sync -->
+        <div class="col-12 col-lg-7 d-flex flex-column gap-4">
+
+          <div class="ox-card p-4">
+            <h5 class="fw-bold mb-1">Candidate Roster (SQLite Live)</h5>
+            <small class="text-muted d-block mb-3">Updates immediately reflect on all devices &amp; browsers.</small>
+            <div class="table-responsive">
+              <table class="table align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>ID</th>
+                    <th>Candidate</th>
+                    <th>Party / Dept</th>
+                    <th class="text-end">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="adminCandidateTable"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="ox-card p-4">
+            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+              <div>
+                <h5 class="fw-bold mb-0"><i class="bi bi-wifi-off text-warning me-2"></i>Controlled Offline Booth Sync</h5>
+                <small class="text-muted">Sync offline packets with duplicate-vote conflict checks</small>
+              </div>
+              <button type="button" class="btn btn-ox-primary btn-sm" id="syncSampleOfflineBtn">
+                <i class="bi bi-cloud-upload me-1"></i>Sync Sample Booth Packet
+              </button>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Batch</th>
+                    <th>Booth</th>
+                    <th>Votes</th>
+                    <th>Status</th>
+                    <th>Notes</th>
+                  </tr>
+                </thead>
+                <tbody id="offlineSyncTable"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="ox-card p-4">
+            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+              <div>
+                <h5 class="fw-bold mb-0"><i class="bi bi-eye text-primary me-2"></i>Iris Biometric Vote Locks (SQLite Live)</h5>
+                <small class="text-muted">Saved iris vectors blocking duplicate voting — delete a lock to allow re-voting</small>
+              </div>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="refreshIrisBtn">
+                  <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+                </button>
+                <button type="button" class="btn btn-outline-danger btn-sm" id="clearAllIrisBtn">
+                  <i class="bi bi-trash me-1"></i>Clear All
+                </button>
+              </div>
+            </div>
+            <div id="irisRecordsAlert"></div>
+            <div class="table-responsive">
+              <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>ID</th>
+                    <th>Iris Tag</th>
+                    <th>Vector</th>
+                    <th>Voted At</th>
+                    <th class="text-end">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="irisRecordsTable"></tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <footer class="ox-footer mt-5">
+    <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
+      <span>&copy; <span data-ox-year></span> OX SMARTVOTE (OX7)</span>
+      <div class="d-flex gap-3">
+        <a href="../index.html">Home</a>
+        <a href="../pages/results/results.html">Results</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../js/main.js"></script>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      const session = getSession();
+      const orgCode = (session && session.orgCode && session.orgCode !== "GLOBAL") ? session.orgCode : "OX-DEMO-2026";
+      const hasJwt = Boolean(session && session.token);
+      const isOfficerOnly = session?.role === "election_officer";
+
+      document.getElementById("adminOrgBadge").textContent =
+        `ORG: ${orgCode} • ${session?.role || "demo"} ${hasJwt ? "(Authenticated)" : "(Read-Only — Login for Save)"}`;
+
+      if (!hasJwt) {
+        showAlert("adminAlert", "Tip: Sign in on Login page as OX-ORG-01 / Pass@123 to save edits directly to SQLite.", "info");
+      } else if (isOfficerOnly) {
+        showAlert("adminAlert", "Signed in as Election Officer: Controlled Offline Booth Sync and Kiosk launch are enabled. Election Policy, Candidates & Iris Lock deletion are restricted to Organization Admin.", "info");
+        document.querySelectorAll("#electionForm input, #electionForm select, #electionForm button, #candidateForm input, #candidateForm textarea, #candidateForm button").forEach((el) => {
+          el.disabled = true;
+        });
+        document.getElementById("clearAllIrisBtn").disabled = true;
+      }
+
+      document.getElementById("openIrisKioskBtn").href = `../pages/verification/face-liveness.html?org_code=${encodeURIComponent(orgCode)}`;
+
+      let currentCandidates = [];
+      let activeOrgId = null;
+      let pendingCandPhoto = "";
+      let clearCandPhotoFlag = false;
+
+      function compressCandidateImage(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxSide = 240;
+              const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+              const cw = Math.max(1, Math.round(img.width * scale));
+              const ch = Math.max(1, Math.round(img.height * scale));
+              const c = document.createElement("canvas");
+              c.width = cw;
+              c.height = ch;
+              c.getContext("2d").drawImage(img, 0, 0, cw, ch);
+              resolve(c.toDataURL("image/jpeg", 0.82));
+            };
+            img.onerror = () => reject(new Error("Invalid image file."));
+            img.src = reader.result;
+          };
+          reader.onerror = () => reject(new Error("Failed to read file."));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function updateCandPhotoPreview(src) {
+        const wrap = document.getElementById("candPhotoPreviewWrap");
+        const img = document.getElementById("cPhotoPreview");
+        const rmBtn = document.getElementById("clearCandPhotoBtn");
+        if (src) {
+          img.src = src;
+          wrap.classList.remove("d-none");
+          rmBtn.classList.remove("d-none");
+        } else {
+          img.src = "";
+          wrap.classList.add("d-none");
+          rmBtn.classList.add("d-none");
+        }
+      }
+
+      document.getElementById("cPhoto").addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          pendingCandPhoto = await compressCandidateImage(file);
+          clearCandPhotoFlag = false;
+          updateCandPhotoPreview(pendingCandPhoto);
+        } catch (err) {
+          showAlert("candFormAlert", err.message, "warning");
+        }
+      });
+
+      document.getElementById("clearCandPhotoBtn").addEventListener("click", () => {
+        pendingCandPhoto = "";
+        clearCandPhotoFlag = true;
+        document.getElementById("cPhoto").value = "";
+        updateCandPhotoPreview("");
+      });
+
+      function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text == null ? "" : String(text);
+        return div.innerHTML;
+      }
+
+      async function loadDashboardData() {
+        try {
+          const data = await apiRequest(`/elections/active?org_code=${encodeURIComponent(orgCode)}`);
+          activeOrgId = data.organization_id || null;
+          const el = data.election;
+          currentCandidates = data.candidates || [];
+
+          document.getElementById("eTitle").value = el.title;
+          document.getElementById("eStatus").value = el.status;
+          document.getElementById("eVerifyMode").value = el.verification_mode;
+
+          document.getElementById("kpiElectionTitle").textContent = el.title;
+          document.getElementById("kpiElectionStatus").textContent = `Status: ${el.status}`;
+          document.getElementById("kpiVerifyMode").textContent = el.verification_mode;
+          document.getElementById("kpiCandidateCount").textContent = currentCandidates.length;
+
+          renderCandidateTable();
+        } catch (err) {
+          if (err.message.toLowerCase().includes("no election")) {
+            showAlert("adminAlert", "No election created yet for this organization. Fill Election & Verification Policy to create one.", "info");
+          } else {
+            showAlert("adminAlert", `Could not load election data (${err.message}).`, "danger");
+          }
+        }
+
+        if (hasJwt) {
+          try {
+            const logsRes = await apiRequest("/offline/logs");
+            renderOfflineLogs(logsRes.logs || []);
+          } catch (err) {}
+          await loadIrisRecords();
+        }
+      }
+
+      async function loadIrisRecords() {
+        const tbody = document.getElementById("irisRecordsTable");
+        if (!hasJwt) {
+          tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted small py-3">Login as Org Admin to view &amp; manage saved iris vote locks.</td></tr>`;
+          return;
+        }
+        try {
+          const query = activeOrgId ? `?organization_id=${encodeURIComponent(activeOrgId)}` : "";
+          const res = await apiRequest(`/iris-records${query}`);
+          renderIrisRecords(res.records || []);
+        } catch (err) {
+          showAlert("irisRecordsAlert", err.message, "warning");
+        }
+      }
+
+      function renderIrisRecords(records) {
+        const tbody = document.getElementById("irisRecordsTable");
+        tbody.innerHTML = "";
+        if (records.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted small py-3">No saved iris vote locks yet. Cast a vote in Iris Kiosk to see it here.</td></tr>`;
+          return;
+        }
+        records.forEach((r) => {
+          const tr = document.createElement("tr");
+          const votedText = r.voted_at ? new Date(r.voted_at).toLocaleString() : "--";
+          const actionCell = isOfficerOnly
+            ? `<span class="badge bg-light text-muted border">View Only</span>`
+            : `<button type="button" class="btn btn-sm btn-outline-danger delete-iris-btn" data-id="${r.id}"><i class="bi bi-trash me-1"></i>Delete</button>`;
+
+          tr.innerHTML = `
+            <td class="small fw-bold">#${r.id}</td>
+            <td><span class="badge bg-light text-dark border font-monospace">${escapeHtml(r.tag)}</span></td>
+            <td class="small text-muted">${r.vector_dims}-dim</td>
+            <td class="small">${escapeHtml(votedText)}</td>
+            <td class="text-end">${actionCell}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        if (!isOfficerOnly) {
+          document.querySelectorAll(".delete-iris-btn").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              try {
+                if (!getSession()?.token) {
+                  showAlert("irisRecordsAlert", "Session missing or expired — please Sign In again as OX-ORG-01 on Login page.", "warning");
+                  return;
+                }
+                const query = activeOrgId ? `?organization_id=${encodeURIComponent(activeOrgId)}` : "";
+                const res = await apiRequest(`/iris-records/${btn.dataset.id}${query}`, { method: "DELETE" });
+                showAlert("irisRecordsAlert", res.message, "success");
+                await loadIrisRecords();
+              } catch (err) {
+                showAlert("irisRecordsAlert", err.message, "danger");
+              }
+            });
+          });
+        }
+      }
+
+      function renderCandidateTable() {
+        const tbody = document.getElementById("adminCandidateTable");
+        tbody.innerHTML = "";
+        if (currentCandidates.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted small py-3">No candidates added yet.</td></tr>`;
+          return;
+        }
+
+        currentCandidates.forEach((c) => {
+          const tr = document.createElement("tr");
+          const actionButtons = isOfficerOnly
+            ? `<span class="badge bg-light text-muted border">View Only</span>`
+            : `<button type="button" class="btn btn-sm btn-outline-primary me-1 edit-cand-btn" data-id="${escapeHtml(c.id)}"><i class="bi bi-pencil"></i></button>
+               <button type="button" class="btn btn-sm btn-outline-danger delete-cand-btn" data-id="${escapeHtml(c.id)}"><i class="bi bi-trash"></i></button>`;
+
+          const avatarHtml = c.photo
+            ? `<img src="${escapeHtml(c.photo)}" alt="" class="rounded-circle border object-fit-cover me-2" style="width: 36px; height: 36px; flex-shrink: 0;" />`
+            : `<span class="rounded-circle bg-light border d-inline-flex align-items-center justify-content-center me-2" style="width: 36px; height: 36px; flex-shrink: 0;"><i class="bi bi-person text-secondary"></i></span>`;
+
+          tr.innerHTML = `
+            <td><span class="badge bg-light text-dark border">${escapeHtml(c.id)}</span></td>
+            <td><div class="d-flex align-items-center">${avatarHtml}<div><div class="fw-semibold">${escapeHtml(c.name)}</div><small class="text-muted">${escapeHtml(c.slogan)}</small></div></div></td>
+            <td class="small"><div class="text-primary fw-semibold">${escapeHtml(c.party)}</div><div class="text-muted">${escapeHtml(c.department)}</div></td>
+            <td class="text-end text-nowrap">${actionButtons}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        if (!isOfficerOnly) {
+          document.querySelectorAll(".edit-cand-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const c = currentCandidates.find((x) => x.id === btn.dataset.id);
+              if (!c) return;
+              document.getElementById("cId").value = c.id;
+              document.getElementById("cName").value = c.name;
+              document.getElementById("cParty").value = c.party;
+              document.getElementById("cDept").value = c.department;
+              document.getElementById("cSlogan").value = c.slogan;
+              document.getElementById("cPromises").value = (c.promises || []).join(", ");
+              pendingCandPhoto = "";
+              clearCandPhotoFlag = false;
+              document.getElementById("cPhoto").value = "";
+              updateCandPhotoPreview(c.photo || "");
+              document.getElementById("candFormCard").scrollIntoView({ behavior: "smooth", block: "center" });
+            });
+          });
+
+          document.querySelectorAll(".delete-cand-btn").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              try {
+                await apiRequest(`/candidates/${encodeURIComponent(btn.dataset.id)}`, { method: "DELETE" });
+                showAlert("adminAlert", `Candidate ${btn.dataset.id} deleted.`, "info");
+                await loadDashboardData();
+              } catch (err) {
+                showAlert("adminAlert", err.message, "danger");
+              }
+            });
+          });
+        }
+      }
+
+      function renderOfflineLogs(logs) {
+        document.getElementById("kpiSyncCount").textContent = logs.length;
+        const tbody = document.getElementById("offlineSyncTable");
+        tbody.innerHTML = "";
+        logs.forEach((l) => {
+          const badge = l.status === "SYNCED" ? "text-bg-success" : "text-bg-warning";
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td class="small fw-semibold">${escapeHtml(l.batch_code)}</td>
+            <td class="small">${escapeHtml(l.booth_name)}</td>
+            <td class="small">${escapeHtml(l.packet_count)}</td>
+            <td><span class="badge ${badge}">${escapeHtml(l.status)}</span></td>
+            <td class="small text-muted">${escapeHtml(l.conflict_notes || "")}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      document.getElementById("electionForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          await apiRequest("/elections/active", {
+            method: "POST",
+            body: JSON.stringify({
+              organization_id: activeOrgId,
+              title: document.getElementById("eTitle").value.trim(),
+              status: document.getElementById("eStatus").value,
+              verification_mode: document.getElementById("eVerifyMode").value
+            })
+          });
+          showAlert("electionFormAlert", "Election & Verification Mode updated in SQLite!", "success");
+          await loadDashboardData();
+        } catch (err) {
+          showAlert("electionFormAlert", err.message, "danger");
+        }
+      });
+
+      document.getElementById("candidateForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const promisesRaw = document.getElementById("cPromises").value.trim();
+        const payload = {
+          organization_id: activeOrgId,
+          id: document.getElementById("cId").value.trim().toUpperCase(),
+          name: document.getElementById("cName").value.trim(),
+          party: document.getElementById("cParty").value.trim() || "Independent",
+          department: document.getElementById("cDept").value.trim() || "Student Representative",
+          slogan: document.getElementById("cSlogan").value.trim() || "Committed to Campus Excellence",
+          promises: promisesRaw ? promisesRaw.split(",").map((s) => s.trim()).filter(Boolean) : ["Transparent governance"],
+          photo: pendingCandPhoto,
+          clear_photo: clearCandPhotoFlag
+        };
+        try {
+          await apiRequest("/candidates", { method: "POST", body: JSON.stringify(payload) });
+          document.getElementById("candidateForm").reset();
+          pendingCandPhoto = "";
+          clearCandPhotoFlag = false;
+          updateCandPhotoPreview("");
+          showAlert("candFormAlert", "Candidate saved to SQLite!", "success");
+          await loadDashboardData();
+        } catch (err) {
+          showAlert("candFormAlert", err.message, "danger");
+        }
+      });
+
+      document.getElementById("cancelEditBtn").addEventListener("click", () => {
+        document.getElementById("candidateForm").reset();
+        pendingCandPhoto = "";
+        clearCandPhotoFlag = false;
+        updateCandPhotoPreview("");
+      });
+
+      document.getElementById("syncSampleOfflineBtn").addEventListener("click", async () => {
+        const randomId = `OFF-${Math.floor(100 + Math.random() * 900)}`;
+        const firstCand = currentCandidates[0]?.id || "CAND-101";
+        try {
+          const res = await apiRequest("/offline/sync", {
+            method: "POST",
+            body: JSON.stringify({
+              organization_id: activeOrgId,
+              booth_name: "Auditorium Offline Booth",
+              packets: [{ voter_identifier: randomId, candidate_code: firstCand }]
+            })
+          });
+          showAlert("adminAlert", `Offline batch ${res.batch_code}: ${res.accepted_votes} vote(s) synced (${res.status}).`, "success");
+          await loadDashboardData();
+        } catch (err) {
+          showAlert("adminAlert", err.message, "danger");
+        }
+      });
+
+      document.getElementById("refreshIrisBtn").addEventListener("click", loadIrisRecords);
+
+      document.getElementById("clearAllIrisBtn").addEventListener("click", async () => {
+        if (isOfficerOnly) return;
+        if (!getSession()?.token) {
+          showAlert("irisRecordsAlert", "Admin session expired or cleared — please Sign In again on Login page as OX-ORG-01.", "warning");
+          return;
+        }
+        try {
+          const query = activeOrgId ? `?organization_id=${encodeURIComponent(activeOrgId)}` : "";
+          const res = await apiRequest(`/iris-records${query}`, { method: "DELETE" });
+          showAlert("irisRecordsAlert", res.message, "info");
+          await loadIrisRecords();
+        } catch (err) {
+          showAlert("irisRecordsAlert", err.message, "danger");
+        }
+      });
+
+      document.getElementById("adminLogoutBtn").addEventListener("click", () => {
+        clearSession();
+        window.location.href = "../index.html";
+      });
+
+      await loadDashboardData();
+    });
+  </script>
+</body>
+</html>

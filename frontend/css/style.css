@@ -1,0 +1,324 @@
+/* =========================================================
+   OX SMARTVOTE (OX7) - Global Design System & Stylesheet
+   Responsive support: Mobile (<576px), Tablet (<992px), Laptop/Desktop
+   ========================================================= */
+
+:root {
+  --ox-primary: #1d4ed8;
+  --ox-primary-dark: #1e3a8a;
+  --ox-accent: #0ea5e9;
+  --ox-navy: #0f172a;
+  --ox-slate: #334155;
+  --ox-muted: #64748b;
+  --ox-bg: #f8fafc;
+  --ox-surface: #ffffff;
+  --ox-border: #e2e8f0;
+  --ox-success: #10b981;
+  --ox-warning: #f59e0b;
+  --ox-danger: #ef4444;
+  --ox-radius: 14px;
+  --ox-radius-sm: 10px;
+  --ox-shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.05);
+  --ox-shadow-md: 0 10px 30px rgba(15, 23, 42, 0.08);
+  --ox-shadow-lg: 0 20px 45px rgba(15, 23, 42, 0.12);
+}
+
+/* Base Reset & Typography */
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  background-color: var(--ox-bg);
+  color: var(--ox-navy);
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+a {
+  text-decoration: none;
+}
+
+/* Navbar Styling */
+.ox-navbar {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--ox-border);
+  padding: 0.75rem 0;
+}
+
+.ox-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-weight: 800;
+  font-size: 1.15rem;
+  color: var(--ox-navy);
+  letter-spacing: -0.02em;
+}
+
+.ox-brand-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--ox-primary), var(--ox-accent));
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.9rem;
+  box-shadow: 0 6px 16px rgba(29, 78, 216, 0.28);
+}
+
+.ox-nav-link {
+  color: var(--ox-slate);
+  font-weight: 500;
+  padding: 0.5rem 0.85rem !important;
+  border-radius: 8px;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.ox-nav-link:hover,
+.ox-nav-link.active {
+  color: var(--ox-primary);
+  background-color: rgba(29, 78, 216, 0.08);
+}
+
+/* Buttons */
+.btn-ox-primary {
+  background: linear-gradient(135deg, var(--ox-primary), var(--ox-primary-dark));
+  border: none;
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: var(--ox-radius-sm);
+  padding: 0.65rem 1.35rem;
+  box-shadow: 0 8px 20px rgba(29, 78, 216, 0.22);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.btn-ox-primary:hover {
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px rgba(29, 78, 216, 0.3);
+}
+
+.btn-ox-outline {
+  border: 1.5px solid var(--ox-border);
+  background: var(--ox-surface);
+  color: var(--ox-navy);
+  font-weight: 600;
+  border-radius: var(--ox-radius-sm);
+  padding: 0.65rem 1.35rem;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.btn-ox-outline:hover {
+  border-color: var(--ox-primary);
+  color: var(--ox-primary);
+  background-color: rgba(29, 78, 216, 0.04);
+}
+
+/* Hero Section */
+.ox-hero {
+  background: radial-gradient(circle at top right, rgba(14, 165, 233, 0.14), transparent 45%),
+              radial-gradient(circle at bottom left, rgba(29, 78, 216, 0.12), transparent 50%),
+              linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  padding: 4.5rem 0 4rem;
+  border-bottom: 1px solid var(--ox-border);
+}
+
+.ox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: rgba(29, 78, 216, 0.08);
+  color: var(--ox-primary-dark);
+  border: 1px solid rgba(29, 78, 216, 0.18);
+  padding: 0.38rem 0.9rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.ox-hero-title {
+  font-size: clamp(2rem, 3.8vw, 3.2rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--ox-navy);
+}
+
+.ox-text-gradient {
+  background: linear-gradient(135deg, var(--ox-primary), var(--ox-accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Cards & Surfaces */
+.ox-card {
+  background: var(--ox-surface);
+  border: 1px solid var(--ox-border);
+  border-radius: var(--ox-radius);
+  box-shadow: var(--ox-shadow-sm);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.ox-card-hover:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--ox-shadow-md);
+  border-color: rgba(29, 78, 216, 0.3);
+}
+
+.ox-icon-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: rgba(29, 78, 216, 0.09);
+  color: var(--ox-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+}
+
+.ox-icon-box.success {
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--ox-success);
+}
+
+.ox-icon-box.warning {
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--ox-warning);
+}
+
+.ox-icon-box.info {
+  background: rgba(14, 165, 233, 0.12);
+  color: var(--ox-accent);
+}
+
+/* Trust / Preview Panel */
+.ox-preview-card {
+  background: var(--ox-navy);
+  color: #f8fafc;
+  border-radius: 18px;
+  padding: 1.75rem;
+  box-shadow: var(--ox-shadow-lg);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ox-status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  background: var(--ox-success);
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
+}
+
+/* Section Spacing */
+.ox-section {
+  padding: 4rem 0;
+}
+
+.ox-section-muted {
+  background-color: #f1f5f9;
+  border-top: 1px solid var(--ox-border);
+  border-bottom: 1px solid var(--ox-border);
+}
+
+/* Step Number Circle */
+.ox-step-num {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ox-primary);
+  color: #ffffff;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Auth & Dashboard Layout Helpers (for upcoming pages) */
+.ox-auth-wrapper {
+  min-height: calc(100vh - 72px);
+  display: flex;
+  align-items: center;
+  padding: 2rem 0;
+}
+
+.ox-sidebar {
+  background: var(--ox-navy);
+  color: #e2e8f0;
+  min-height: 100vh;
+}
+
+.ox-sidebar .nav-link {
+  color: #cbd5e1;
+  border-radius: 10px;
+  padding: 0.65rem 0.9rem;
+  margin-bottom: 0.25rem;
+  font-weight: 500;
+}
+
+.ox-sidebar .nav-link:hover,
+.ox-sidebar .nav-link.active {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+/* Footer */
+.ox-footer {
+  background: var(--ox-navy);
+  color: #cbd5e1;
+  padding: 2.5rem 0 1.5rem;
+}
+
+.ox-footer a {
+  color: #94a3b8;
+}
+
+.ox-footer a:hover {
+  color: #ffffff;
+}
+
+/* =========================================================
+   Responsive Breakpoints (Tablet & Mobile)
+   ========================================================= */
+@media (max-width: 991.98px) {
+  .ox-hero {
+    padding: 3.25rem 0 3rem;
+  }
+
+  .ox-section {
+    padding: 3rem 0;
+  }
+
+  .ox-sidebar {
+    min-height: auto;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .ox-hero {
+    padding: 2.5rem 0 2.25rem;
+  }
+
+  .ox-preview-card {
+    padding: 1.25rem;
+  }
+
+  .btn-ox-primary,
+  .btn-ox-outline {
+    width: 100%;
+    text-align: center;
+  }
+}

@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Iris Biometric Verification &amp; Voting Kiosk | OX SMARTVOTE (OX7)</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+
+  <!-- MediaPipe FaceMesh (refineLandmarks: true provides iris landmarks 468 & 473) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+
+  <style>
+    .ox-iris-stage {
+      position: relative;
+      background: #0f172a;
+      border-radius: 14px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+      border: 2px solid rgba(14, 165, 233, 0.4);
+    }
+    .ox-iris-stage video,
+    .ox-iris-stage canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .ox-zoom-box {
+      background: #020617;
+      border-radius: 12px;
+      border: 2px solid rgba(34, 197, 94, 0.45);
+      overflow: hidden;
+    }
+    .ox-zoom-box canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      image-rendering: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <nav class="navbar navbar-expand-lg ox-navbar sticky-top">
+    <div class="container">
+      <a class="ox-brand" href="../../index.html">
+        <span class="ox-brand-badge">OX7</span>
+        <span>OX SMARTVOTE</span>
+      </a>
+      <div class="d-flex align-items-center gap-2 ms-auto">
+        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2" id="kioskOrgBadge">
+          ORG: OX-DEMO-2026
+        </span>
+        <a href="voter-otp.html" class="btn btn-ox-outline btn-sm">Switch Mode</a>
+        <a href="../../login.html" class="btn btn-ox-primary btn-sm">Admin Login</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="py-4 py-md-5">
+    <div class="container">
+
+      <!-- Header -->
+      <div class="ox-preview-card mb-4">
+        <div class="row align-items-center g-3">
+          <div class="col-12 col-lg-8">
+            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 mb-2">
+              <i class="bi bi-eye me-1"></i> NORMAL-CAMERA DUAL-EYE &amp; IRIS BIOMETRIC KIOSK
+            </span>
+            <h2 class="fw-bold text-white mb-1" id="kioskElectionTitle">Iris Biometric Verification &amp; Voting Booth</h2>
+            <p class="small text-secondary mb-0">
+              MediaPipe FaceMesh tracks iris landmarks <code>468</code> &amp; <code>473</code>, extracts a lighting-normalized vector, blocks duplicate voters (&ge; 65% cosine similarity), and unlocks the anonymous ballot.
+            </p>
+          </div>
+          <div class="col-12 col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
+            <button type="button" class="btn btn-outline-light btn-sm" id="nextVoterBtn">
+              <i class="bi bi-person-plus me-1"></i>Next Voter
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="irisAlert"></div>
+
+      <!-- STEP 1: IRIS BIOMETRIC SCANNER -->
+      <div class="row g-4 mb-4">
+        <!-- Left: Camera / Photo + Overlay -->
+        <div class="col-12 col-lg-7">
+          <div class="ox-card p-4 h-100">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h5 class="fw-bold mb-0"><i class="bi bi-camera-video text-primary me-2"></i>1. Dual-Eye &amp; Iris Scanner</h5>
+                <small class="text-muted" id="trackingStatusText">Starting camera and MediaPipe FaceMesh...</small>
+              </div>
+              <span class="badge bg-secondary" id="landmarkBadge">No Iris Locked</span>
+            </div>
+
+            <div class="ox-iris-stage mb-3">
+              <video id="cameraVideo" autoplay playsinline muted></video>
+              <canvas id="overlayCanvas"></canvas>
+            </div>
+
+            <div class="row g-2 mb-3">
+              <div class="col-12 col-sm-6 d-grid">
+                <button type="button" class="btn btn-ox-outline btn-sm" id="retryCameraBtn">
+                  <i class="bi bi-arrow-clockwise me-1"></i>Retry Camera
+                </button>
+              </div>
+              <div class="col-12 col-sm-6">
+                <label for="photoUploadInput" class="btn btn-outline-secondary btn-sm w-100 mb-0">
+                  <i class="bi bi-upload me-1"></i>Upload Photo (Fallback)
+                </label>
+                <input type="file" id="photoUploadInput" class="d-none" accept="image/*" />
+              </div>
+            </div>
+
+            <div class="d-grid">
+              <button type="button" class="btn btn-ox-primary fw-semibold" id="verifyIrisBtn" disabled>
+                <i class="bi bi-shield-check me-2"></i>Verify Iris &amp; Unlock Ballot
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: 4x Zoomed Iris View & Status -->
+        <div class="col-12 col-lg-5">
+          <div class="ox-card p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+              <h5 class="fw-bold mb-1"><i class="bi bi-zoom-in text-success me-2"></i>2. 4x Zoomed Dual-Iris View</h5>
+              <p class="small text-muted mb-3">
+                Side-by-side 4x crop of Left Eye (468) and Right Eye (473) with targeting crosshairs. Zero-mean, unit-norm grayscale vector is extracted cleanly underneath overlays.
+              </p>
+
+              <div class="ox-zoom-box mb-3">
+                <canvas id="zoomIrisCanvas" width="320" height="160"></canvas>
+              </div>
+
+              <div class="p-3 rounded-3 bg-light border small">
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="text-muted">Overlay Legend:</span>
+                  <span><span class="text-success fw-bold">Green Rect</span> = Eyes • <span class="text-primary fw-bold">Blue Circle</span> = Iris</span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="text-muted">Liveness Check:</span>
+                  <span id="livenessStatusText" class="fw-semibold">Blink once in webcam</span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="text-muted">Feature Vector:</span>
+                  <span id="vectorStatusText" class="fw-semibold">Waiting for dual-iris lock</span>
+                </div>
+                <div class="d-flex justify-content-between">
+                  <span class="text-muted">Duplicate Threshold:</span>
+                  <span class="fw-semibold">Cosine Similarity &ge; 65%</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Duplicate Warning Card (Hidden unless matched) -->
+            <div id="duplicateBox" class="alert alert-danger d-none mt-3 mb-0 small">
+              <div class="fw-bold mb-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>DUPLICATE DETECTED — Already voted</div>
+              <div>Cosine Similarity: <strong id="dupSimText">0%</strong></div>
+              <div>Original Vote Timestamp: <strong id="dupTimeText">--</strong></div>
+              <div class="mt-1 text-danger-emphasis">Ballot remains locked and this attempt has been logged.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: UNLOCKED BALLOT BOOTH (hidden until verified) -->
+      <div id="ballotSection" class="ox-card p-4 mb-4 d-none">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+          <div>
+            <span class="badge text-bg-success mb-1"><i class="bi bi-unlock-fill me-1"></i>Iris Verified — Ballot Unlocked</span>
+            <h4 class="fw-bold mb-0">Select Your Candidate</h4>
+          </div>
+          <button type="button" class="btn btn-ox-outline btn-sm" id="viewReceiptAfterVoteBtn" disabled>
+            <i class="bi bi-qr-code me-1"></i>Ballot Active
+          </button>
+        </div>
+
+        <div class="row g-3" id="kioskCandidateList"></div>
+      </div>
+
+      <!-- STEP 3: RECEIPT CONFIRMATION (shown after POST /api/vote) -->
+      <div id="receiptSection" class="ox-card p-4 d-none">
+        <div class="row align-items-center g-4">
+          <div class="col-12 col-md-8">
+            <span class="badge text-bg-success mb-2"><i class="bi bi-check-circle-fill me-1"></i>Vote Recorded Anonymously</span>
+            <h4 class="fw-bold mb-1">Encrypted Ballot &amp; Iris Lock Saved!</h4>
+            <p class="small text-muted mb-3">
+              Your encrypted ballot choice is strictly unlinked from your iris vector. Your receipt confirms inclusion in the ballot box.
+            </p>
+            <div class="p-3 rounded-3 bg-light border small mb-3">
+              <div><strong>Receipt Code:</strong> <span id="resReceiptCode" class="font-monospace text-primary fw-bold"></span></div>
+              <div><strong>Ballot Hash:</strong> <span id="resBallotHash" class="font-monospace text-break"></span></div>
+              <div><strong>Timestamp:</strong> <span id="resTimestamp"></span></div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-ox-primary btn-sm" id="nextVoterAfterCastBtn">
+                <i class="bi bi-person-plus me-1"></i>Next Voter
+              </button>
+              <a href="../receipts/receipt.html" class="btn btn-ox-outline btn-sm">
+                <i class="bi bi-shield-check me-1"></i>Verify Receipt Page
+              </a>
+            </div>
+          </div>
+          <div class="col-12 col-md-4 text-center">
+            <img id="resQrImg" alt="Vote Receipt QR" class="img-fluid border rounded p-2 bg-white" style="max-width: 170px;" />
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Hidden clean offscreen canvases -->
+  <canvas id="rawSourceCanvas" class="d-none"></canvas>
+  <canvas id="zoomRawCanvas" width="320" height="160" class="d-none"></canvas>
+
+  <!-- Manifesto Modal -->
+  <div class="modal fade" id="manifestoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold" id="mCandName">Manifesto</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="fw-semibold text-primary mb-1" id="mCandSlogan"></p>
+          <p class="small text-muted mb-2" id="mCandBio"></p>
+          <ul class="list-group list-group-flush small" id="mCandPromises"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="ox-footer mt-5">
+    <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
+      <span>&copy; <span data-ox-year></span> OX SMARTVOTE (OX7)</span>
+      <div class="d-flex gap-3">
+        <a href="voter-otp.html">Verification Modes</a>
+        <a href="../../index.html">Home</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="../../js/main.js"></script>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      const video = document.getElementById("cameraVideo");
+      const overlayCanvas = document.getElementById("overlayCanvas");
+      const zoomIrisCanvas = document.getElementById("zoomIrisCanvas");
+      const rawSourceCanvas = document.getElementById("rawSourceCanvas");
+      const zoomRawCanvas = document.getElementById("zoomRawCanvas");
+
+      const retryCameraBtn = document.getElementById("retryCameraBtn");
+      const photoUploadInput = document.getElementById("photoUploadInput");
+      const verifyIrisBtn = document.getElementById("verifyIrisBtn");
+      const nextVoterBtn = document.getElementById("nextVoterBtn");
+      const nextVoterAfterCastBtn = document.getElementById("nextVoterAfterCastBtn");
+
+      const trackingStatusText = document.getElementById("trackingStatusText");
+      const landmarkBadge = document.getElementById("landmarkBadge");
+      const livenessStatusText = document.getElementById("livenessStatusText");
+      const vectorStatusText = document.getElementById("vectorStatusText");
+      const duplicateBox = document.getElementById("duplicateBox");
+      const ballotSection = document.getElementById("ballotSection");
+      const receiptSection = document.getElementById("receiptSection");
+      const manifestoModal = new bootstrap.Modal(document.getElementById("manifestoModal"));
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const session = getSession() || {};
+      const orgCode = (urlParams.get("org_code") || session.orgCode || "OX-DEMO-2026").toUpperCase();
+      document.getElementById("kioskOrgBadge").textContent = `ORG: ${orgCode}`;
+
+      // State
+      let mediaStream = null;
+      let animFrameId = null;
+      let faceMeshBusy = false;
+      let currentSourceMode = "webcam"; // "webcam" | "photo"
+      let currentIrisVector = null;
+      let lockedIrisVector = null;
+      let voterToken = null;
+      let candidates = [];
+      let ballotLockedAfterCast = false;
+      let blinkVerified = false;
+      let sawBlinkDip = false;
+      let peakEAR = 0;
+
+      // Landmark indices for MediaPipe FaceMesh (refineLandmarks: true)
+      const LEFT_EYE_IDX = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246];
+      const RIGHT_EYE_IDX = [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398];
+      const LEFT_IRIS_CENTER = 468;
+      const RIGHT_IRIS_CENTER = 473;
+      const LEFT_IRIS_RING = [469, 470, 471, 472];
+      const RIGHT_IRIS_RING = [474, 475, 476, 477];
+
+      function escapeHtml(txt) {
+        const d = document.createElement("div");
+        d.textContent = txt == null ? "" : String(txt);
+        return d.innerHTML;
+      }
+
+      async function loadElectionInfo() {
+        try {
+          const data = await apiRequest(`/elections/active?org_code=${encodeURIComponent(orgCode)}`);
+          document.getElementById("kioskElectionTitle").textContent = data.election.title;
+          candidates = data.candidates || [];
+        } catch (err) {
+          showAlert("irisAlert", `Could not load election details (${err.message}).`, "warning");
+        }
+      }
+
+      // Initialize MediaPipe FaceMesh
+      let faceMesh = null;
+      if (typeof FaceMesh === "function") {
+        faceMesh = new FaceMesh({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+        });
+        faceMesh.setOptions({
+          maxNumFaces: 1,
+          refineLandmarks: true,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+        faceMesh.onResults(handleFaceMeshResults);
+      } else {
+        trackingStatusText.textContent = "MediaPipe CDN failed to load. Check internet connection.";
+      }
+
+      function computeEyeBox(landmarks, indices, width, height) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        indices.forEach((idx) => {
+          const pt = landmarks[idx];
+          if (!pt) return;
+          const x = pt.x * width;
+          const y = pt.y * height;
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        });
+        const w = maxX - minX;
+        const h = maxY - minY;
+        const padX = Math.max(8, w * 0.28);
+        const padY = Math.max(8, h * 0.55);
+        return {
+          x: Math.max(0, minX - padX),
+          y: Math.max(0, minY - padY),
+          w: Math.min(width, maxX + padX) - Math.max(0, minX - padX),
+          h: Math.min(height, maxY + padY) - Math.max(0, minY - padY)
+        };
+      }
+
+      function computeIrisRadius(landmarks, centerIdx, ringIndices, width, height, fallback) {
+        const c = landmarks[centerIdx];
+        if (!c) return fallback;
+        let sumR = 0;
+        let count = 0;
+        ringIndices.forEach((idx) => {
+          const p = landmarks[idx];
+          if (!p) return;
+          const dx = (p.x - c.x) * width;
+          const dy = (p.y - c.y) * height;
+          sumR += Math.hypot(dx, dy);
+          count += 1;
+        });
+        return count > 0 ? Math.max(5, sumR / count) : fallback;
+      }
+
+      function extractNormalizedIrisVector(rawCanvas) {
+        const w = 32;
+        const h = 16;
+        const tmp = document.createElement("canvas");
+        tmp.width = w;
+        tmp.height = h;
+        const ctx = tmp.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(rawCanvas, 0, 0, w, h);
+
+        const pixels = ctx.getImageData(0, 0, w, h).data;
+        const rawGray = new Array(w * h);
+        for (let i = 0, p = 0; i < pixels.length; i += 4, p++) {
+          rawGray[p] = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+        }
+
+        // Light 3x3 smoothing so 1-2px micro-shifts don't drop same-voter cosine similarity
+        const gray = new Array(w * h);
+        let sum = 0;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            let acc = 0;
+            let cnt = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                const ny = y + dy;
+                const nx = x + dx;
+                if (ny >= 0 && ny < h && nx >= 0 && nx < w) {
+                  acc += rawGray[ny * w + nx];
+                  cnt += 1;
+                }
+              }
+            }
+            const val = acc / cnt;
+            gray[y * w + x] = val;
+            sum += val;
+          }
+        }
+
+        const mean = sum / gray.length;
+        const centered = new Array(gray.length);
+        let sqSum = 0;
+        for (let i = 0; i < gray.length; i++) {
+          const diff = gray[i] - mean;
+          centered[i] = diff;
+          sqSum += diff * diff;
+        }
+        const norm = Math.sqrt(sqSum);
+        if (!norm || norm < 1e-6) return null;
+        return centered.map((v) => Number((v / norm).toFixed(6)));
+      }
+
+      function checkFrontalPose(lm, w, h) {
+        const nose = lm[1];
+        const lOuter = lm[33];
+        const lInner = lm[133];
+        const rInner = lm[362];
+        const rOuter = lm[263];
+        const lIris = lm[LEFT_IRIS_CENTER];
+        const rIris = lm[RIGHT_IRIS_CENTER];
+        if (!nose || !lOuter || !lInner || !rInner || !rOuter || !lIris || !rIris) {
+          return { ok: false, reason: "Eyes not clearly visible" };
+        }
+
+        const leftEyeW = Math.hypot((lInner.x - lOuter.x) * w, (lInner.y - lOuter.y) * h);
+        const rightEyeW = Math.hypot((rOuter.x - rInner.x) * w, (rOuter.y - rInner.y) * h);
+        const widthRatio = Math.min(leftEyeW, rightEyeW) / (Math.max(leftEyeW, rightEyeW) || 1);
+
+        const noseToLeft = Math.abs((lIris.x - nose.x) * w);
+        const noseToRight = Math.abs((rIris.x - nose.x) * w);
+        const yawSymmetry = Math.min(noseToLeft, noseToRight) / (Math.max(noseToLeft, noseToRight) || 1);
+
+        const eyeDist = Math.hypot((rIris.x - lIris.x) * w, (rIris.y - lIris.y) * h);
+        const rollSlope = Math.abs((rIris.y - lIris.y) * h) / (eyeDist || 1);
+
+        if (eyeDist < w * 0.08) {
+          return { ok: false, reason: "Move closer to camera" };
+        }
+        if (widthRatio < 0.78 || yawSymmetry < 0.65) {
+          return { ok: false, reason: "Side face detected — look straight" };
+        }
+        if (rollSlope > 0.16) {
+          return { ok: false, reason: "Keep head level" };
+        }
+        return { ok: true, eyeAngle: Math.atan2((rIris.y - lIris.y) * h, (rIris.x - lIris.x) * w) };
+      }
+
+      function _ptDist(a, b, w, h) {
+        return Math.hypot((a.x - b.x) * w, (a.y - b.y) * h);
+      }
+
+      function computeAverageEAR(lm, w, h) {
+        const lW = _ptDist(lm[33], lm[133], w, h) || 1;
+        const lEAR = (_ptDist(lm[159], lm[145], w, h) + _ptDist(lm[158], lm[153], w, h)) / (2 * lW);
+        const rW = _ptDist(lm[362], lm[263], w, h) || 1;
+        const rEAR = (_ptDist(lm[386], lm[374], w, h) + _ptDist(lm[385], lm[380], w, h)) / (2 * rW);
+        return (lEAR + rEAR) / 2;
+      }
+
+      function drawAlignedEyeCrop(zrCtx, srcCanvas, cx, cy, cropHalf, eyeAngle, destX) {
+        zrCtx.save();
+        zrCtx.beginPath();
+        zrCtx.rect(destX, 0, 160, 160);
+        zrCtx.clip();
+        zrCtx.translate(destX + 80, 80);
+        zrCtx.rotate(-eyeAngle);
+        const scale = 160 / (cropHalf * 2);
+        zrCtx.scale(scale, scale);
+        zrCtx.drawImage(srcCanvas, -cx, -cy);
+        zrCtx.restore();
+      }
+
+      function drawCrosshair(ctx, cx, cy, halfW, halfH, label) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx - halfW, cy);
+        ctx.lineTo(cx + halfW, cy);
+        ctx.moveTo(cx, cy - halfH);
+        ctx.lineTo(cx, cy + halfH);
+        ctx.stroke();
+
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+        ctx.strokeStyle = "#3b82f6";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+        ctx.fillRect(cx - halfW + 4, 4, 118, 18);
+        ctx.fillStyle = "#4ade80";
+        ctx.font = "bold 10px sans-serif";
+        ctx.fillText(label, cx - halfW + 8, 16);
+        ctx.restore();
+      }
+
+      function handleFaceMeshResults(results) {
+        const w = rawSourceCanvas.width;
+        const h = rawSourceCanvas.height;
+        if (!w || !h) return;
+
+        overlayCanvas.width = w;
+        overlayCanvas.height = h;
+        const oCtx = overlayCanvas.getContext("2d");
+        oCtx.clearRect(0, 0, w, h);
+
+        // If uploaded photo mode, paint source photo onto overlay base first
+        if (currentSourceMode === "photo") {
+          oCtx.drawImage(rawSourceCanvas, 0, 0, w, h);
+        }
+
+        const faces = results.multiFaceLandmarks || [];
+        if (faces.length === 0 || !faces[0][LEFT_IRIS_CENTER] || !faces[0][RIGHT_IRIS_CENTER]) {
+          landmarkBadge.className = "badge bg-warning text-dark";
+          landmarkBadge.textContent = "Eyes Not Detected";
+          vectorStatusText.textContent = "Align both eyes clearly in view";
+          currentIrisVector = null;
+          if (!voterToken) verifyIrisBtn.disabled = true;
+          clearZoomCanvas();
+          return;
+        }
+
+        const lm = faces[0];
+        const leftBox = computeEyeBox(lm, LEFT_EYE_IDX, w, h);
+        const rightBox = computeEyeBox(lm, RIGHT_EYE_IDX, w, h);
+
+        const lx = lm[LEFT_IRIS_CENTER].x * w;
+        const ly = lm[LEFT_IRIS_CENTER].y * h;
+        const rx = lm[RIGHT_IRIS_CENTER].x * w;
+        const ry = lm[RIGHT_IRIS_CENTER].y * h;
+
+        const lr = computeIrisRadius(lm, LEFT_IRIS_CENTER, LEFT_IRIS_RING, w, h, Math.max(7, leftBox.w * 0.16));
+        const rr = computeIrisRadius(lm, RIGHT_IRIS_CENTER, RIGHT_IRIS_RING, w, h, Math.max(7, rightBox.w * 0.16));
+
+        const pose = checkFrontalPose(lm, w, h);
+
+        // Bounding rectangles around BOTH eyes (Green when frontal, Red/Amber when side-face)
+        oCtx.strokeStyle = pose.ok ? "#22c55e" : "#ef4444";
+        oCtx.lineWidth = Math.max(2, w / 260);
+        oCtx.strokeRect(leftBox.x, leftBox.y, leftBox.w, leftBox.h);
+        oCtx.strokeRect(rightBox.x, rightBox.y, rightBox.w, rightBox.h);
+
+        // Blue circles on BOTH iris centers (landmarks 468 & 473)
+        oCtx.strokeStyle = pose.ok ? "#3b82f6" : "#f59e0b";
+        oCtx.lineWidth = Math.max(2, w / 260);
+        oCtx.beginPath();
+        oCtx.arc(lx, ly, lr, 0, Math.PI * 2);
+        oCtx.stroke();
+        oCtx.beginPath();
+        oCtx.arc(rx, ry, rr, 0, Math.PI * 2);
+        oCtx.stroke();
+
+        if (!pose.ok) {
+          landmarkBadge.className = "badge text-bg-danger";
+          landmarkBadge.textContent = pose.reason;
+          vectorStatusText.textContent = `Blocked: ${pose.reason}`;
+          currentIrisVector = null;
+          if (!ballotLockedAfterCast) verifyIrisBtn.disabled = true;
+          clearZoomCanvas();
+          return;
+        }
+
+        // Anti-photo-spoof: require 1 natural eye blink in live webcam mode
+        if (currentSourceMode === "photo") {
+          blinkVerified = true;
+          livenessStatusText.textContent = "Photo fallback ready";
+        } else if (!blinkVerified) {
+          const ear = computeAverageEAR(lm, w, h);
+          if (ear > peakEAR && ear <= 0.45) peakEAR = ear;
+          const dipThresh = Math.min(0.21, Math.max(0.14, peakEAR * 0.76));
+          const openThresh = Math.max(0.22, peakEAR * 0.85);
+          if (peakEAR > 0.17) {
+            if (ear <= dipThresh) {
+              sawBlinkDip = true;
+            } else if (sawBlinkDip && ear >= openThresh) {
+              blinkVerified = true;
+            }
+          }
+          if (!blinkVerified) {
+            landmarkBadge.className = "badge bg-warning text-dark";
+            landmarkBadge.textContent = sawBlinkDip ? "Open Eyes to Lock Iris" : "Blink Once to Prove Live";
+            livenessStatusText.textContent = sawBlinkDip ? "Completing blink..." : "Blink once (blocks photo spoof)";
+            vectorStatusText.textContent = "Waiting for live blink";
+            currentIrisVector = null;
+            if (!ballotLockedAfterCast) verifyIrisBtn.disabled = true;
+          }
+        }
+
+        // 4x Zoomed Side-by-Side Pose-Aligned Iris Crop from UNANNOTATED rawSourceCanvas
+        const zrCtx = zoomRawCanvas.getContext("2d");
+        zrCtx.clearRect(0, 0, 320, 160);
+
+        const cropHalfLeft = Math.max(14, lr * 1.65);
+        const cropHalfRight = Math.max(14, rr * 1.65);
+
+        drawAlignedEyeCrop(zrCtx, rawSourceCanvas, lx, ly, cropHalfLeft, pose.eyeAngle, 0);
+        drawAlignedEyeCrop(zrCtx, rawSourceCanvas, rx, ry, cropHalfRight, pose.eyeAngle, 160);
+
+        // Display visible zoomed view + targeting crosshairs
+        const zCtx = zoomIrisCanvas.getContext("2d");
+        zCtx.clearRect(0, 0, 320, 160);
+        zCtx.drawImage(zoomRawCanvas, 0, 0);
+        zCtx.strokeStyle = "rgba(255,255,255,0.25)";
+        zCtx.beginPath();
+        zCtx.moveTo(160, 0);
+        zCtx.lineTo(160, 160);
+        zCtx.stroke();
+        drawCrosshair(zCtx, 80, 80, 75, 75, "LEFT IRIS (468)");
+        drawCrosshair(zCtx, 240, 80, 75, 75, "RIGHT IRIS (473)");
+
+        if (currentSourceMode === "webcam" && !blinkVerified) {
+          return;
+        }
+
+        // Extract lighting-normalized (zero-mean, unit-norm) grayscale vector
+        const vec = extractNormalizedIrisVector(zoomRawCanvas);
+        if (vec) {
+          currentIrisVector = vec;
+          landmarkBadge.className = "badge text-bg-success";
+          landmarkBadge.textContent = currentSourceMode === "webcam" ? "Live Blink + Iris Locked" : "Dual Iris Locked (468 & 473)";
+          livenessStatusText.textContent = currentSourceMode === "webcam" ? "Live blink passed" : "Photo upload mode";
+          vectorStatusText.textContent = `${vec.length}-dim Zero-Mean Unit-Norm Ready`;
+          if (!ballotLockedAfterCast) {
+            verifyIrisBtn.disabled = false;
+          }
+        }
+      }
+
+      function clearZoomCanvas() {
+        const zCtx = zoomIrisCanvas.getContext("2d");
+        zCtx.fillStyle = "#020617";
+        zCtx.fillRect(0, 0, 320, 160);
+        zCtx.fillStyle = "#94a3b8";
+        zCtx.font = "12px sans-serif";
+        zCtx.textAlign = "center";
+        zCtx.fillText("4x Zoomed Dual-Iris View (Waiting)", 160, 84);
+        zoomRawCanvas.getContext("2d").clearRect(0, 0, 320, 160);
+      }
+
+      async function webcamLoop() {
+        if (currentSourceMode !== "webcam" || !mediaStream) return;
+        if (video.readyState >= 2 && faceMesh && !faceMeshBusy) {
+          faceMeshBusy = true;
+          try {
+            rawSourceCanvas.width = video.videoWidth || 640;
+            rawSourceCanvas.height = video.videoHeight || 480;
+            rawSourceCanvas.getContext("2d").drawImage(video, 0, 0, rawSourceCanvas.width, rawSourceCanvas.height);
+            await faceMesh.send({ image: rawSourceCanvas });
+          } catch (err) {
+          } finally {
+            faceMeshBusy = false;
+          }
+        }
+        animFrameId = requestAnimationFrame(webcamLoop);
+      }
+
+      function stopWebcam() {
+        if (animFrameId) {
+          cancelAnimationFrame(animFrameId);
+          animFrameId = null;
+        }
+        if (mediaStream) {
+          mediaStream.getTracks().forEach((t) => t.stop());
+          mediaStream = null;
+        }
+        video.srcObject = null;
+      }
+
+      async function startWebcam() {
+        stopWebcam();
+        currentSourceMode = "webcam";
+        blinkVerified = false;
+        sawBlinkDip = false;
+        peakEAR = 0;
+        livenessStatusText.textContent = "Blink once in webcam";
+        photoUploadInput.value = "";
+        video.classList.remove("d-none");
+        trackingStatusText.textContent = "Requesting camera access...";
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          trackingStatusText.textContent = "Camera API blocked on this URL — open http://127.0.0.1:5000 or use Upload Photo.";
+          showAlert("irisAlert", "Browser blocked webcam on insecure origin. Open http://127.0.0.1:5000 (or http://localhost:5000), or use Upload Photo.", "warning");
+          return;
+        }
+
+        try {
+          try {
+            mediaStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+              audio: false
+            });
+          } catch (constraintErr) {
+            mediaStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          }
+          video.srcObject = mediaStream;
+          await video.play();
+          trackingStatusText.textContent = "Live webcam active — look at camera so both eyes lock.";
+          webcamLoop();
+        } catch (err) {
+          const code = err?.name || "CameraError";
+          let hint = "Use the Upload Photo fallback button.";
+          if (code === "NotAllowedError" || code === "PermissionDeniedError") {
+            hint = "Click the camera/lock icon in your browser address bar -> Allow Camera -> click Retry Camera.";
+          } else if (code === "NotReadableError" || code === "TrackStartError") {
+            hint = "Webcam is busy in another tab/app (Zoom/Teams/Camera/old tab). Close it and click Retry Camera.";
+          } else if (code === "NotFoundError" || code === "DevicesNotFoundError") {
+            hint = "No webcam detected on this PC — use Upload Photo fallback.";
+          }
+          trackingStatusText.textContent = `Webcam unavailable (${code}) — use Upload Photo fallback.`;
+          showAlert("irisAlert", `Camera unavailable (${code}: ${err?.message || "access failed"}). ${hint}`, "warning");
+        }
+      }
+
+      window.addEventListener("beforeunload", stopWebcam);
+
+      retryCameraBtn.addEventListener("click", startWebcam);
+
+      // Upload Photo fallback
+      photoUploadInput.addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        stopWebcam();
+        currentSourceMode = "photo";
+        video.classList.add("d-none");
+        trackingStatusText.textContent = `Analyzing uploaded photo: ${file.name}`;
+
+        const img = new Image();
+        img.onload = async () => {
+          rawSourceCanvas.width = img.naturalWidth || img.width;
+          rawSourceCanvas.height = img.naturalHeight || img.height;
+          rawSourceCanvas.getContext("2d").drawImage(img, 0, 0, rawSourceCanvas.width, rawSourceCanvas.height);
+          if (faceMesh) {
+            await faceMesh.send({ image: rawSourceCanvas });
+          }
+          URL.revokeObjectURL(img.src);
+        };
+        img.src = URL.createObjectURL(file);
+      });
+
+      // Verify Iris against Backend (POST /api/verify-iris)
+      verifyIrisBtn.addEventListener("click", async () => {
+        if (!currentIrisVector) {
+          showAlert("irisAlert", "No dual-iris vector locked yet. Align both eyes first.", "warning");
+          return;
+        }
+        duplicateBox.classList.add("d-none");
+        verifyIrisBtn.disabled = true;
+
+        try {
+          const res = await fetch(`${OX_CONFIG.API_BASE_URL}/verify-iris`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              org_code: orgCode,
+              iris_vector: currentIrisVector
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+
+          if (res.status === 409 || data.duplicate) {
+            document.getElementById("dupSimText").textContent = `${data.similarity_percent ?? 0}%`;
+            document.getElementById("dupTimeText").textContent = data.original_vote_timestamp
+              ? new Date(data.original_vote_timestamp).toLocaleString()
+              : "Earlier in this election";
+            duplicateBox.classList.remove("d-none");
+            ballotSection.classList.add("d-none");
+            voterToken = null;
+            showAlert("irisAlert", "DUPLICATE DETECTED — Already voted! Ballot blocked and attempt logged.", "danger");
+            verifyIrisBtn.disabled = false;
+            return;
+          }
+
+          if (!res.ok || !data.verified) {
+            throw new Error(data.error || "Iris verification failed.");
+          }
+
+          voterToken = data.token;
+          lockedIrisVector = [...currentIrisVector];
+          // Keep kiosk voter token in memory only so Admin tab localStorage stays intact
+
+          showAlert("irisAlert", "Iris verified! No duplicate found — Ballot unlocked below.", "success");
+          renderKioskCandidates();
+          ballotSection.classList.remove("d-none");
+          ballotSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        } catch (err) {
+          showAlert("irisAlert", err.message, "danger");
+          verifyIrisBtn.disabled = false;
+        }
+      });
+
+      function renderKioskCandidates() {
+        const list = document.getElementById("kioskCandidateList");
+        list.innerHTML = "";
+        if (candidates.length === 0) {
+          list.innerHTML = '<div class="col-12 small text-muted">No candidates configured for this election.</div>';
+          return;
+        }
+
+        candidates.forEach((c) => {
+          const col = document.createElement("div");
+          col.className = "col-12 col-md-4";
+          const photoHtml = c.photo
+            ? `<img src="${escapeHtml(c.photo)}" alt="${escapeHtml(c.name)}" class="rounded-circle border object-fit-cover me-2" style="width: 48px; height: 48px; flex-shrink: 0;" />`
+            : `<span class="ox-icon-box me-2" style="width: 48px; height: 48px; flex-shrink: 0;"><i class="bi bi-person-badge"></i></span>`;
+          col.innerHTML = `
+            <div class="p-3 rounded-3 border bg-light h-100 d-flex flex-column justify-content-between">
+              <div>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <span class="badge bg-white text-dark border">${escapeHtml(c.id)}</span>
+                  <span class="small text-primary fw-semibold">${escapeHtml(c.party || "Independent")}</span>
+                </div>
+                <div class="d-flex align-items-center mb-2">
+                  ${photoHtml}
+                  <div>
+                    <h6 class="fw-bold mb-0">${escapeHtml(c.name)}</h6>
+                    <small class="text-muted">${escapeHtml(c.department)}</small>
+                  </div>
+                </div>
+                <p class="small fst-italic mb-3">"${escapeHtml(c.slogan)}"</p>
+              </div>
+              <div class="d-grid gap-2">
+                <button type="button" class="btn btn-sm btn-ox-outline read-man-btn" data-id="${escapeHtml(c.id)}">Read Manifesto</button>
+                <button type="button" class="btn btn-sm btn-success fw-semibold cast-iris-vote-btn" data-id="${escapeHtml(c.id)}">
+                  <i class="bi bi-check2-circle me-1"></i>Vote for ${escapeHtml(c.name)}
+                </button>
+              </div>
+            </div>
+          `;
+          list.appendChild(col);
+        });
+
+        document.querySelectorAll(".read-man-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const c = candidates.find((x) => x.id === btn.dataset.id);
+            if (!c) return;
+            document.getElementById("mCandName").textContent = c.name;
+            document.getElementById("mCandSlogan").textContent = `"${c.slogan}"`;
+            document.getElementById("mCandBio").textContent = c.bio || "";
+            const ul = document.getElementById("mCandPromises");
+            ul.innerHTML = "";
+            (c.promises || []).forEach((p) => {
+              const li = document.createElement("li");
+              li.className = "list-group-item px-0";
+              li.textContent = p;
+              ul.appendChild(li);
+            });
+            manifestoModal.show();
+          });
+        });
+
+        document.querySelectorAll(".cast-iris-vote-btn").forEach((btn) => {
+          btn.addEventListener("click", () => submitIrisVote(btn.dataset.id));
+        });
+      }
+
+      async function submitIrisVote(candidateId) {
+        if (!voterToken || !lockedIrisVector) {
+          showAlert("irisAlert", "Please verify iris first.", "warning");
+          return;
+        }
+        try {
+          const res = await fetch(`${OX_CONFIG.API_BASE_URL}/vote`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${voterToken}`
+            },
+            body: JSON.stringify({
+              candidate_id: candidateId,
+              iris_vector: lockedIrisVector
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+
+          if (res.status === 409 || data.duplicate) {
+            document.getElementById("dupSimText").textContent = `${data.similarity_percent ?? 0}%`;
+            document.getElementById("dupTimeText").textContent = data.original_vote_timestamp
+              ? new Date(data.original_vote_timestamp).toLocaleString()
+              : "Earlier in this election";
+            duplicateBox.classList.remove("d-none");
+            ballotSection.classList.add("d-none");
+            showAlert("irisAlert", "DUPLICATE DETECTED — Already voted!", "danger");
+            return;
+          }
+
+          if (!res.ok) {
+            throw new Error(data.error || "Vote submission failed.");
+          }
+
+          const r = data.receipt;
+          localStorage.setItem("ox7_latest_receipt", JSON.stringify({
+            receiptCode: r.receipt_code,
+            orgCode,
+            electionTitle: r.election_title,
+            ledgerHash: r.ballot_hash,
+            timestamp: r.issued_at,
+            status: r.status,
+            qrImage: r.qr_image
+          }));
+
+          ballotLockedAfterCast = true;
+          ballotSection.classList.add("d-none");
+          document.getElementById("resReceiptCode").textContent = r.receipt_code;
+          document.getElementById("resBallotHash").textContent = r.ballot_hash;
+          document.getElementById("resTimestamp").textContent = r.issued_at
+            ? new Date(r.issued_at).toLocaleString()
+            : "";
+          document.getElementById("resQrImg").src = r.qr_image || "";
+          receiptSection.classList.remove("d-none");
+          showAlert("irisAlert", `Vote saved! Iris vector locked against duplicate voting. Receipt: ${r.receipt_code}`, "success");
+        } catch (err) {
+          showAlert("irisAlert", err.message, "danger");
+        }
+      }
+
+      // Next Voter Reset Button
+      function resetForNextVoter() {
+        photoUploadInput.value = "";
+        overlayCanvas.getContext("2d").clearRect(0, 0, overlayCanvas.width || 640, overlayCanvas.height || 480);
+        rawSourceCanvas.getContext("2d").clearRect(0, 0, rawSourceCanvas.width || 640, rawSourceCanvas.height || 480);
+        clearZoomCanvas();
+
+        currentIrisVector = null;
+        lockedIrisVector = null;
+        voterToken = null;
+        ballotLockedAfterCast = false;
+        blinkVerified = false;
+        sawBlinkDip = false;
+        peakEAR = 0;
+        livenessStatusText.textContent = "Blink once in webcam";
+
+        duplicateBox.classList.add("d-none");
+        ballotSection.classList.add("d-none");
+        receiptSection.classList.add("d-none");
+        verifyIrisBtn.disabled = true;
+
+        landmarkBadge.className = "badge bg-secondary";
+        landmarkBadge.textContent = "No Iris Locked";
+        vectorStatusText.textContent = "Waiting for dual-iris lock";
+        document.getElementById("irisAlert").innerHTML = "";
+        showAlert("irisAlert", "Ready for Next Voter! Position eyes inside webcam or upload a photo.", "info");
+
+        startWebcam();
+      }
+
+      nextVoterBtn.addEventListener("click", resetForNextVoter);
+      nextVoterAfterCastBtn.addEventListener("click", resetForNextVoter);
+
+      clearZoomCanvas();
+      await loadElectionInfo();
+      await startWebcam();
+    });
+  </script>
+</body>
+</html>

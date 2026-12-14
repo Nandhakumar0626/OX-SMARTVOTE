@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Election Results &amp; Analytics | OX SMARTVOTE (OX7)</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="../../css/style.css" />
+</head>
+<body>
+
+  <nav class="navbar navbar-expand-lg ox-navbar sticky-top">
+    <div class="container">
+      <a class="ox-brand" href="../../index.html">
+        <span class="ox-brand-badge">OX7</span>
+        <span>OX SMARTVOTE</span>
+      </a>
+      <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#oxResultsNav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="oxResultsNav">
+        <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
+          <li class="nav-item"><a class="nav-link ox-nav-link" href="../../dashboards/voter.html">Ballot Booth</a></li>
+          <li class="nav-item"><a class="nav-link ox-nav-link" href="../receipts/receipt.html">QR Receipt</a></li>
+          <li class="nav-item"><a class="nav-link ox-nav-link active" href="results.html">Live Results</a></li>
+          <li class="nav-item"><a class="btn btn-ox-outline btn-sm px-3" href="../../login.html">Admin Login</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main class="py-4 py-md-5">
+    <div class="container">
+
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+          <span class="ox-pill mb-2"><i class="bi bi-graph-up-arrow"></i> Real-Time SQLite Tally</span>
+          <h2 class="fw-bold mb-1" id="electionTitleHeading">Student Council General Election 2026</h2>
+          <p class="text-muted small mb-0">Decrypted in aggregate from anonymous encrypted ballots.</p>
+        </div>
+        <div class="d-flex gap-2">
+          <input type="text" class="form-control form-control-sm" id="resultsOrgInput" value="OX-DEMO-2026" style="width: 150px;" />
+          <button type="button" class="btn btn-ox-outline btn-sm" id="refreshResultsBtn">
+            <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+          </button>
+        </div>
+      </div>
+
+      <div id="resultsAlert"></div>
+
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Total Ballots Cast</div>
+            <div class="fs-3 fw-bold text-primary" id="totalVotesStat">0</div>
+            <small class="text-success"><i class="bi bi-shield-check me-1"></i>Fernet encrypted</small>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Candidates</div>
+            <div class="fs-3 fw-bold text-dark" id="totalCandidatesStat">0</div>
+            <small class="text-muted">Approved nominees</small>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Current Leader</div>
+            <div class="fs-5 fw-bold text-success text-truncate" id="leaderNameStat">--</div>
+            <small class="text-muted" id="leaderVotesStat">0 votes</small>
+          </div>
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="ox-card p-3 h-100">
+            <div class="small text-muted">Election Status</div>
+            <div class="fs-5 fw-bold text-info" id="electionStatusStat">--</div>
+            <small class="text-muted">SQLite live</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-4 mb-4">
+        <div class="col-12 col-lg-7">
+          <div class="ox-card p-4 h-100">
+            <h5 class="fw-bold mb-3">Votes per Candidate</h5>
+            <div style="position: relative; min-height: 280px;">
+              <canvas id="votesBarChart"></canvas>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-lg-5">
+          <div class="ox-card p-4 h-100">
+            <h5 class="fw-bold mb-3">Vote Share (%)</h5>
+            <div style="position: relative; min-height: 280px;">
+              <canvas id="votesDoughnutChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ox-card p-4">
+        <h5 class="fw-bold mb-3">Candidate Standings</h5>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Rank</th>
+                <th>Candidate</th>
+                <th>Party / Team</th>
+                <th>Votes</th>
+                <th style="min-width: 160px;">Share</th>
+              </tr>
+            </thead>
+            <tbody id="standingsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <footer class="ox-footer mt-5">
+    <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
+      <span>&copy; <span data-ox-year></span> OX SMARTVOTE (OX7)</span>
+      <div class="d-flex gap-3">
+        <a href="../../index.html">Home</a>
+        <a href="../../dashboards/voter.html">Ballot Booth</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="../../js/main.js"></script>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      let barChart = null;
+      let doughnutChart = null;
+
+      function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text == null ? "" : String(text);
+        return div.innerHTML;
+      }
+
+      async function loadResults() {
+        const orgCode = document.getElementById("resultsOrgInput").value.trim().toUpperCase() || "OX-DEMO-2026";
+        try {
+          const data = await apiRequest(`/results/${encodeURIComponent(orgCode)}`);
+          const rows = data.standings || [];
+          const totalVotes = data.total_votes || 0;
+          const leader = rows[0] || { name: "--", votes: 0 };
+
+          document.getElementById("electionTitleHeading").textContent = data.election_title;
+          document.getElementById("totalVotesStat").textContent = totalVotes;
+          document.getElementById("totalCandidatesStat").textContent = rows.length;
+          document.getElementById("leaderNameStat").textContent = leader.votes > 0 ? leader.name : "No votes yet";
+          document.getElementById("leaderVotesStat").textContent = `${leader.votes} votes`;
+          document.getElementById("electionStatusStat").textContent = data.election_status;
+
+          const tbody = document.getElementById("standingsTableBody");
+          tbody.innerHTML = "";
+          rows.forEach((r, idx) => {
+            const pct = totalVotes > 0 ? ((r.votes / totalVotes) * 100).toFixed(1) : "0.0";
+            const tr = document.createElement("tr");
+            const avatar = r.photo
+              ? `<img src="${escapeHtml(r.photo)}" alt="" class="rounded-circle border object-fit-cover me-2" style="width: 34px; height: 34px; flex-shrink: 0;" />`
+              : ``;
+            tr.innerHTML = `
+              <td><span class="badge ${idx === 0 && r.votes > 0 ? "text-bg-success" : "bg-light text-dark border"}">#${idx + 1}</span></td>
+              <td class="fw-semibold"><div class="d-flex align-items-center">${avatar}<div>${escapeHtml(r.name)}<div class="small text-muted">${escapeHtml(r.id)}</div></div></div></td>
+              <td class="small text-muted">${escapeHtml(r.party || "Independent")}</td>
+              <td class="fw-bold">${r.votes}</td>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  <div class="progress flex-grow-1" style="height: 8px;"><div class="progress-bar bg-primary" style="width: ${pct}%"></div></div>
+                  <span class="small fw-semibold">${pct}%</span>
+                </div>
+              </td>
+            `;
+            tbody.appendChild(tr);
+          });
+
+          const labels = rows.map((r) => r.name);
+          const counts = rows.map((r) => r.votes);
+          const palette = ["#1d4ed8", "#0ea5e9", "#10b981", "#f59e0b", "#6366f1", "#ec4899"];
+
+          if (barChart) barChart.destroy();
+          if (doughnutChart) doughnutChart.destroy();
+
+          barChart = new Chart(document.getElementById("votesBarChart"), {
+            type: "bar",
+            data: { labels, datasets: [{ label: "Votes", data: counts, backgroundColor: palette.slice(0, labels.length), borderRadius: 8 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+          });
+
+          doughnutChart = new Chart(document.getElementById("votesDoughnutChart"), {
+            type: "doughnut",
+            data: { labels, datasets: [{ data: counts, backgroundColor: palette.slice(0, labels.length), borderWidth: 2 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+          });
+        } catch (err) {
+          showAlert("resultsAlert", `Unable to load results (${err.message}).`, "danger");
+        }
+      }
+
+      document.getElementById("refreshResultsBtn").addEventListener("click", loadResults);
+      await loadResults();
+    });
+  </script>
+</body>
+</html>

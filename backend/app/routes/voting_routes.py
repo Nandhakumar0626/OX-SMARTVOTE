@@ -1,0 +1,248 @@
+import base64
+import io
+import json
+import secrets
+import qrcode
+from flask import Blueprint, jsonify, request
+from flask_jwt_extended import get_jwt
+from app.extensions import db
+from app.ledger.ledger_service import append_ledger_entry
+from app.models import (
+    AuditLog,
+    Candidate,
+    Election,
+    ElectionCandidate,
+    ElectionVoter,
+    Organization,
+    SecurityAlert,
+    Vote,
+    VoteReceipt,
+    VoterIrisRecord,
+)
+from app.models.core_models import to_utc_iso, utc_now
+from app.security.crypto_service import decrypt_ballot, encrypt_ballot
+from app.security.rbac import record_audit, require_roles
+from app.verification.iris_service import find_duplicate_iris, normalize_iris_vector
+
+voting_bp = Blueprint("voting", __name__, url_prefix="/api")
+
+
+def _generate_qr_base64(payload_dict: dict) -> str:
+    img = qrcode.make(json.dumps(payload_dict))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+    return f"data:image/png;base64,{b64}"
+
+
+@voting_bp.post("/vote")
+@voting_bp.post("/voting/cast")
+@require_roles("voter")
+def cast_vote():
+    """
+    Cast an encrypted anonymous ballot.
+    Supports Email OTP voters (ElectionVoter.has_voted) and Iris Biometric voters
+    (saves normalized iris vector in VoterIrisRecord upon vote submission).
+    """
+    claims = get_jwt()
+    election_id = claims.get("election_id")
+    voter_id = claims.get("voter_id")
+    iris_token_id = claims.get("iris_token_id")
+    org_id = claims.get("organization_id")
+    method = claims.get("verification_method") or ""
+
+    data = request.get_json(silent=True) or {}
+    candidate_code = (data.get("candidate_id") or data.get("candidate_code") or "").strip().upper()
+    if not candidate_code:
+        return jsonify({"error": "Candidate ID is required."}), 400
+
+    election = db.session.get(Election, election_id)
+    if not election or election.status != "LIVE":
+        return jsonify({"error": "Election is not currently LIVE."}), 403
+
+    cand = Candidate.query.filter_by(organization_id=org_id, candidate_code=candidate_code).first()
+    if not cand or not ElectionCandidate.query.filter_by(election_id=election.id, candidate_id=cand.id).first():
+        return jsonify({"error": "Selected candidate is not part of this election."}), 404
+
+    now_ts = utc_now()
+    raw_iris = data.get("iris_vector")
+    normalized_iris = None
+
+    if method == "IRIS_BIOMETRIC" or iris_token_id:
+        if not iris_token_id:
+            return jsonify({"error": "Invalid iris session token."}), 403
+        if VoterIrisRecord.query.filter_by(iris_token_id=iris_token_id).first():
+            return jsonify({"error": "One Person, One Vote: Ballot already cast for this iris session."}), 403
+        try:
+            normalized_iris = normalize_iris_vector(raw_iris)
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+        # Re-check cosine similarity right before storing vote to block race duplicates
+        match = find_duplicate_iris(election.id, normalized_iris, threshold=0.65)
+        if match:
+            desc = (
+                f"Duplicate iris blocked during ballot submit ({match['similarity_percent']}% similarity; "
+                f"original vote at {match['original_vote_timestamp']})"
+            )
+            db.session.add(
+                AuditLog(
+                    organization_id=org_id,
+                    actor_user_id=None,
+                    actor_role="voter",
+                    action="IRIS_DUPLICATE_BLOCKED",
+                    details=desc[:255],
+                )
+            )
+            db.session.add(
+                SecurityAlert(
+                    organization_id=org_id,
+                    election_id=election.id,
+                    severity="HIGH",
+                    alert_type="IRIS_DUPLICATE_ATTEMPT",
+                    description=desc[:255],
+                    risk_score=0.95,
+                    is_resolved=False,
+                )
+            )
+            db.session.commit()
+            return jsonify({
+                "duplicate": True,
+                "error": "DUPLICATE DETECTED — Already voted",
+                "similarity": match["similarity"],
+                "similarity_percent": match["similarity_percent"],
+                "original_vote_timestamp": match["original_vote_timestamp"],
+            }), 409
+    else:
+        ev = ElectionVoter.query.filter_by(election_id=election.id, voter_id=voter_id).first()
+        if not ev:
+            return jsonify({"error": "Voter record not registered for this election."}), 403
+        if ev.has_voted:
+            return jsonify({"error": "One Person, One Vote: Ballot already cast."}), 403
+        ev.has_voted = True
+        ev.voted_at = now_ts
+
+    # Save normalized iris vector separated from ballot choice when using Iris Biometric mode
+    if normalized_iris is not None:
+        db.session.add(
+            VoterIrisRecord(
+                organization_id=org_id,
+                election_id=election.id,
+                iris_token_id=iris_token_id,
+                iris_vector_json=json.dumps(normalized_iris),
+                voted_at=now_ts,
+            )
+        )
+
+    # Store encrypted anonymous ballot (zero voter_id or iris_vector column)
+    encrypted_token, ballot_hash = encrypt_ballot(election.id, cand.candidate_code)
+    db.session.add(
+        Vote(
+            election_id=election.id,
+            encrypted_ballot=encrypted_token,
+            ballot_hash=ballot_hash,
+        )
+    )
+
+    # Issue anonymous receipt & QR code (zero candidate choice & zero voter_id)
+    receipt_code = f"OX7-RCPT-{secrets.token_hex(4).upper()}"
+    receipt = VoteReceipt(
+        election_id=election.id,
+        receipt_code=receipt_code,
+        ballot_hash=ballot_hash,
+    )
+    db.session.add(receipt)
+
+    # Append proof event to tamper-evident ledger
+    append_ledger_entry(
+        org_id,
+        election.id,
+        "BALLOT_CAST",
+        f"Anonymous encrypted ballot anchored ({receipt_code})",
+    )
+    record_audit("BALLOT_CAST", f"Ballot receipt {receipt_code} issued", org_id)
+    db.session.commit()
+
+    qr_data_url = _generate_qr_base64({
+        "platform": "OX-SMARTVOTE",
+        "receipt_code": receipt_code,
+        "ballot_hash": ballot_hash[:24],
+    })
+
+    return jsonify({
+        "message": "Encrypted ballot recorded anonymously.",
+        "receipt": {
+            "receipt_code": receipt_code,
+            "ballot_hash": ballot_hash,
+            "election_title": election.title,
+            "issued_at": to_utc_iso(receipt.issued_at),
+            "status": "RECORDED_ANONYMOUSLY",
+            "qr_image": qr_data_url,
+        },
+    }), 201
+
+
+@voting_bp.get("/receipts/verify/<receipt_code>")
+def verify_receipt(receipt_code):
+    """Public verification that a receipt exists in the ballot box (never reveals choice)."""
+    code = receipt_code.strip().upper()
+    receipt = VoteReceipt.query.filter_by(receipt_code=code).first()
+    if not receipt:
+        return jsonify({"error": f"Receipt '{code}' not found."}), 404
+
+    vote_exists = Vote.query.filter_by(
+        election_id=receipt.election_id, ballot_hash=receipt.ballot_hash
+    ).first() is not None
+    election = db.session.get(Election, receipt.election_id)
+
+    return jsonify({
+        "verified": vote_exists,
+        "receipt_code": receipt.receipt_code,
+        "ballot_hash": receipt.ballot_hash,
+        "election_title": election.title if election else "",
+        "issued_at": to_utc_iso(receipt.issued_at),
+        "status": "VERIFIED_ANONYMOUS_INCLUSION" if vote_exists else "HASH_MISSING",
+    }), 200
+
+
+@voting_bp.get("/results/<org_code>")
+def get_election_results(org_code):
+    """Decrypt anonymous ballots only in aggregate to compute candidate standings."""
+    org = Organization.query.filter_by(code=org_code.strip().upper()).first()
+    if not org:
+        return jsonify({"error": "Organization not found."}), 404
+
+    election = Election.query.filter_by(organization_id=org.id).order_by(Election.id.desc()).first()
+    if not election:
+        return jsonify({"error": "No election found for this organization."}), 404
+
+    links = ElectionCandidate.query.filter_by(election_id=election.id).all()
+    candidates = Candidate.query.filter(Candidate.id.in_([l.candidate_id for l in links])).all() if links else []
+
+    counts = {c.candidate_code: 0 for c in candidates}
+    votes = Vote.query.filter_by(election_id=election.id).all()
+    for v in votes:
+        data = decrypt_ballot(v.encrypted_ballot)
+        code = data.get("candidate_code")
+        if code in counts:
+            counts[code] += 1
+
+    standings = [
+        {
+            "id": c.candidate_code,
+            "name": c.full_name,
+            "party": c.party,
+            "photo": c.photo_data or "",
+            "votes": counts[c.candidate_code],
+        }
+        for c in candidates
+    ]
+    standings.sort(key=lambda x: x["votes"], reverse=True)
+
+    return jsonify({
+        "org_code": org.code,
+        "election_title": election.title,
+        "election_status": election.status,
+        "total_votes": len(votes),
+        "standings": standings,
+    }), 200
