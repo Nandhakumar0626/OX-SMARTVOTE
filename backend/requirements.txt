@@ -5,6 +5,6 @@ Flask-JWT-Extended>=4.6.0
 python-dotenv>=1.0.1
 cryptography>=42.0.8
 qrcode[pil]>=7.4.2
-opencv-python>=4.10.0
 numpy>=2.0.0
+gunicorn>=22.0.0
 pytest>=8.2.2
