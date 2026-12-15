@@ -1,5 +1,6 @@
 import hashlib
 import json
+from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash
 from app.extensions import db
 from app.models import (
@@ -10,8 +11,6 @@ from app.models import (
     Candidate,
     Manifesto,
     ElectionCandidate,
-    Voter,
-    ElectionVoter,
     LedgerEntry,
 )
 
@@ -184,4 +183,7 @@ def seed_defaults():
         )
     )
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
