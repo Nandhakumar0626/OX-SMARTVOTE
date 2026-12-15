@@ -22,32 +22,40 @@ class Config:
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "ox7-jwt-secret-change-in-prod")
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=8)
 
-    # SQLite initially; supports PostgreSQL via DATABASE_URL env var
+    # SQLite locally; supports PostgreSQL via DATABASE_URL env var
     DEFAULT_DB_PATH = os.path.join(INSTANCE_DIR, "ox_smartvote.db")
-    SQLALCHEMY_DATABASE_URI = os.getenv(
-        "DATABASE_URL",
-        f"sqlite:///{DEFAULT_DB_PATH}"
-    )
+    _raw_db_url = os.getenv("DATABASE_URL", "").strip()
+    if _raw_db_url.startswith("postgres://"):
+        _raw_db_url = _raw_db_url.replace("postgres://", "postgresql://", 1)
+    SQLALCHEMY_DATABASE_URI = _raw_db_url or f"sqlite:///{DEFAULT_DB_PATH}"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
-    # CORS origins (supports VS Code Live Server & local testing)
+    # CORS origins
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
 
-    # Verification & Email OTP settings (100% free Gmail SMTP optional)
+    # Verification & Email OTP settings (Gmail SMTP locally + optional HTTPS Email API for Render free tier)
     OTP_EXPIRY_SECONDS = int(os.getenv("OTP_EXPIRY_SECONDS", "300"))
     MAIL_SERVER = os.getenv("MAIL_SERVER", "smtp.gmail.com")
     MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))
     MAIL_USERNAME = os.getenv("MAIL_USERNAME", "")
     MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "")
+    BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
+    BREVO_SENDER_EMAIL = os.getenv("BREVO_SENDER_EMAIL", "")
+    RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+    RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "")
 
-    # Ballot encryption key (persisted locally for academic prototype stability)
+    # Ballot encryption key (env var recommended for cloud; persists locally in ballot.key)
+    BALLOT_ENCRYPTION_KEY = os.getenv("BALLOT_ENCRYPTION_KEY", "")
     ENCRYPTION_KEY_FILE = os.path.join(INSTANCE_DIR, "ballot.key")
 
 
 class TestConfig(Config):
-    """Isolated configuration used by Pytest (disables live SMTP network calls)."""
+    """Isolated configuration used by Pytest (disables live email network calls)."""
 
     TESTING = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     MAIL_USERNAME = ""
     MAIL_PASSWORD = ""
+    BREVO_API_KEY = ""
+    RESEND_API_KEY = ""
+    BALLOT_ENCRYPTION_KEY = ""

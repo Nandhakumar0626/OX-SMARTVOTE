@@ -390,11 +390,20 @@
           rawGray[p] = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
         }
 
-        // Light 3x3 smoothing so 1-2px micro-shifts don't drop same-voter cosine similarity
+        // Circular iris mask + light 3x3 smoothing (ignores outer corners, eyebrows & skin)
         const gray = new Array(w * h);
+        const mask = new Array(w * h);
         let sum = 0;
+        let maskedCount = 0;
         for (let y = 0; y < h; y++) {
           for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            const cx = x < 16 ? 7.5 : 23.5;
+            const cy = 7.5;
+            const distSq = Math.pow((x - cx) / 5.8, 2) + Math.pow((y - cy) / 5.2, 2);
+            const inCircle = distSq <= 1.0;
+            mask[idx] = inCircle;
+
             let acc = 0;
             let cnt = 0;
             for (let dy = -1; dy <= 1; dy++) {
@@ -408,15 +417,23 @@
               }
             }
             const val = acc / cnt;
-            gray[y * w + x] = val;
-            sum += val;
+            gray[idx] = val;
+            if (inCircle) {
+              sum += val;
+              maskedCount += 1;
+            }
           }
         }
 
-        const mean = sum / gray.length;
+        if (!maskedCount) return null;
+        const mean = sum / maskedCount;
         const centered = new Array(gray.length);
         let sqSum = 0;
         for (let i = 0; i < gray.length; i++) {
+          if (!mask[i]) {
+            centered[i] = 0;
+            continue;
+          }
           const diff = gray[i] - mean;
           centered[i] = diff;
           sqSum += diff * diff;
@@ -609,8 +626,8 @@
         const zrCtx = zoomRawCanvas.getContext("2d");
         zrCtx.clearRect(0, 0, 320, 160);
 
-        const cropHalfLeft = Math.max(14, lr * 1.65);
-        const cropHalfRight = Math.max(14, rr * 1.65);
+        const cropHalfLeft = Math.max(12, lr * 1.35);
+        const cropHalfRight = Math.max(12, rr * 1.35);
 
         drawAlignedEyeCrop(zrCtx, rawSourceCanvas, lx, ly, cropHalfLeft, pose.eyeAngle, 0);
         drawAlignedEyeCrop(zrCtx, rawSourceCanvas, rx, ry, cropHalfRight, pose.eyeAngle, 160);

@@ -1,6 +1,8 @@
 import hashlib
+import json
 import secrets
 import smtplib
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from flask import current_app
@@ -12,24 +14,95 @@ def hash_otp(otp: str) -> str:
     return hashlib.sha256(otp.encode("utf-8")).hexdigest()
 
 
-def _send_email_smtp(to_email: str, otp_code: str, org_code: str) -> bool:
-    """Send OTP via SMTP if configured; returns False if credentials are not set."""
-    username = current_app.config.get("MAIL_USERNAME", "")
-    password = current_app.config.get("MAIL_PASSWORD", "")
-    if not username or not password:
-        return False
-
-    msg = EmailMessage()
-    msg["Subject"] = f"OX SMARTVOTE Verification OTP ({org_code})"
-    msg["From"] = username
-    msg["To"] = to_email
-    msg.set_content(
+def _otp_body(otp_code: str, org_code: str) -> tuple[str, str]:
+    subject = f"OX SMARTVOTE Verification OTP ({org_code})"
+    body = (
         f"Your OX SMARTVOTE one-time verification code is: {otp_code}\n\n"
         f"Organization: {org_code}\n"
         "This code expires in 5 minutes. Do not share it with anyone."
     )
+    return subject, body
 
-    server = smtplib.SMTP(current_app.config["MAIL_SERVER"], current_app.config["MAIL_PORT"], timeout=10)
+
+def _send_email_brevo(to_email: str, otp_code: str, org_code: str) -> bool:
+    """Send OTP over HTTPS port 443 via Brevo API (works on Render free tier)."""
+    api_key = (current_app.config.get("BREVO_API_KEY") or "").strip()
+    sender = (
+        current_app.config.get("BREVO_SENDER_EMAIL")
+        or current_app.config.get("MAIL_USERNAME")
+        or ""
+    ).strip()
+    if not api_key or not sender:
+        return False
+
+    subject, body = _otp_body(otp_code, org_code)
+    payload = json.dumps({
+        "sender": {"name": "OX SMARTVOTE", "email": sender},
+        "to": [{"email": to_email}],
+        "subject": subject,
+        "textContent": body,
+    }).encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=payload,
+        headers={
+            "accept": "application/json",
+            "api-key": api_key,
+            "content-type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        return 200 <= resp.status < 300
+
+
+def _send_email_resend(to_email: str, otp_code: str, org_code: str) -> bool:
+    """Send OTP over HTTPS port 443 via Resend API."""
+    api_key = (current_app.config.get("RESEND_API_KEY") or "").strip()
+    sender = (
+        current_app.config.get("RESEND_FROM_EMAIL")
+        or "OX SMARTVOTE <onboarding@resend.dev>"
+    ).strip()
+    if not api_key:
+        return False
+
+    subject, body = _otp_body(otp_code, org_code)
+    payload = json.dumps({
+        "from": sender,
+        "to": [to_email],
+        "subject": subject,
+        "text": body,
+    }).encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        return 200 <= resp.status < 300
+
+
+def _send_email_smtp(to_email: str, otp_code: str, org_code: str) -> bool:
+    """Send OTP via SMTP if configured; returns False if credentials are not set."""
+    username = (current_app.config.get("MAIL_USERNAME") or "").strip()
+    password = (current_app.config.get("MAIL_PASSWORD") or "").strip()
+    if not username or not password:
+        return False
+
+    subject, body = _otp_body(otp_code, org_code)
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = username
+    msg["To"] = to_email
+    msg.set_content(body)
+
+    server = smtplib.SMTP(current_app.config["MAIL_SERVER"], current_app.config["MAIL_PORT"], timeout=6)
     try:
         server.starttls()
         server.login(username, password)
@@ -40,12 +113,11 @@ def _send_email_smtp(to_email: str, otp_code: str, org_code: str) -> bool:
 
 
 def create_and_send_email_otp(organization_id: int, org_code: str, target_email: str) -> dict:
-    """Generate 6-digit OTP, store hash in SQLite, and send via SMTP (or return demo fallback)."""
+    """Generate 6-digit OTP, store hash in DB, and send via HTTPS API or SMTP (with demo fallback)."""
     otp_code = f"{secrets.randbelow(900000) + 100000}"
     expiry_secs = current_app.config.get("OTP_EXPIRY_SECONDS", 300)
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=expiry_secs)
 
-    # Invalidate previous unused OTPs for this email in the same org
     OtpVerification.query.filter_by(
         organization_id=organization_id, target_email=target_email, is_used=False
     ).update({"is_used": True})
@@ -60,17 +132,24 @@ def create_and_send_email_otp(organization_id: int, org_code: str, target_email:
     db.session.add(record)
     db.session.commit()
 
-    sent_real = False
-    try:
-        sent_real = _send_email_smtp(target_email, otp_code, org_code)
-    except Exception:
-        sent_real = False
+    delivered_via = "demo_fallback"
+    for channel, sender_fn in (
+        ("https_brevo", _send_email_brevo),
+        ("https_resend", _send_email_resend),
+        ("smtp_email", _send_email_smtp),
+    ):
+        try:
+            if sender_fn(target_email, otp_code, org_code):
+                delivered_via = channel
+                break
+        except Exception:
+            continue
 
     result = {
-        "delivered_via": "smtp_email" if sent_real else "demo_fallback",
+        "delivered_via": delivered_via,
         "expires_in_seconds": expiry_secs,
     }
-    if not sent_real:
+    if delivered_via == "demo_fallback":
         result["demo_otp"] = otp_code
     return result
 
