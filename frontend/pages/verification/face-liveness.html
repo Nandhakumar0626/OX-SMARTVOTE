@@ -54,10 +54,10 @@
       </a>
       <div class="d-flex align-items-center gap-2 ms-auto">
         <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2" id="kioskOrgBadge">
-          ORG: OX-DEMO-2026
+          IRIS CAMERA BOOTH
         </span>
-        <a href="voter-otp.html" class="btn btn-ox-outline btn-sm">Switch Mode</a>
-        <a href="../../login.html" class="btn btn-ox-primary btn-sm">Admin Login</a>
+        <a href="voter-otp.html" id="switchModeLink" class="btn btn-ox-outline btn-sm">Switch Mode</a>
+        <a href="../../login.html" class="btn btn-ox-primary btn-sm">User Login</a>
       </div>
     </div>
   </nav>
@@ -70,14 +70,17 @@
         <div class="row align-items-center g-3">
           <div class="col-12 col-lg-8">
             <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 mb-2">
-              <i class="bi bi-eye me-1"></i> NORMAL-CAMERA DUAL-EYE &amp; IRIS BIOMETRIC KIOSK
+              <i class="bi bi-eye me-1"></i> CAMERA IRIS VOTING BOOTH
             </span>
-            <h2 class="fw-bold text-white mb-1" id="kioskElectionTitle">Iris Biometric Verification &amp; Voting Booth</h2>
+            <h2 class="fw-bold text-white mb-1" id="kioskElectionTitle">Iris Camera Verification &amp; Voting</h2>
             <p class="small text-secondary mb-0">
-              MediaPipe FaceMesh tracks iris landmarks <code>468</code> &amp; <code>473</code>, extracts a lighting-normalized vector, blocks duplicate voters (&ge; 65% cosine similarity), and unlocks the anonymous ballot.
+              Look straight at the camera, blink once, and click <strong>Verify Iris</strong>. Repeat votes are blocked automatically.
             </p>
           </div>
-          <div class="col-12 col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
+          <div class="col-12 col-lg-4 d-flex flex-column align-items-lg-end gap-2">
+            <select class="form-select form-select-sm bg-dark text-white border-secondary" id="kioskElectionSelect" style="max-width: 280px;">
+              <option value="">Loading elections...</option>
+            </select>
             <button type="button" class="btn btn-outline-light btn-sm" id="nextVoterBtn">
               <i class="bi bi-person-plus me-1"></i>Next Voter
             </button>
@@ -94,8 +97,8 @@
           <div class="ox-card p-4 h-100">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
               <div>
-                <h5 class="fw-bold mb-0"><i class="bi bi-camera-video text-primary me-2"></i>1. Dual-Eye &amp; Iris Scanner</h5>
-                <small class="text-muted" id="trackingStatusText">Starting camera and MediaPipe FaceMesh...</small>
+                <h5 class="fw-bold mb-0"><i class="bi bi-camera-video text-primary me-2"></i>1. Eye &amp; Iris Scanner</h5>
+                <small class="text-muted" id="trackingStatusText">Starting camera...</small>
               </div>
               <span class="badge bg-secondary" id="landmarkBadge">No Iris Locked</span>
             </div>
@@ -131,31 +134,41 @@
         <div class="col-12 col-lg-5">
           <div class="ox-card p-4 h-100 d-flex flex-column justify-content-between">
             <div>
-              <h5 class="fw-bold mb-1"><i class="bi bi-zoom-in text-success me-2"></i>2. 4x Zoomed Dual-Iris View</h5>
+              <h5 class="fw-bold mb-1"><i class="bi bi-zoom-in text-success me-2"></i>2. 4x Zoomed Eye View</h5>
               <p class="small text-muted mb-3">
-                Side-by-side 4x crop of Left Eye (468) and Right Eye (473) with targeting crosshairs. Zero-mean, unit-norm grayscale vector is extracted cleanly underneath overlays.
+                Shows both eyes up close. Captures 5 straight frames to keep matching steady and accurate.
               </p>
 
               <div class="ox-zoom-box mb-3">
                 <canvas id="zoomIrisCanvas" width="320" height="160"></canvas>
               </div>
 
+              <div class="mb-3">
+                <div class="d-flex justify-content-between small mb-1">
+                  <span class="text-muted fw-semibold">Face Alignment</span>
+                  <span class="fw-bold" id="alignmentScoreText">0%</span>
+                </div>
+                <div class="progress" style="height: 8px;">
+                  <div class="progress-bar bg-secondary" id="alignmentScoreBar" style="width: 0%;"></div>
+                </div>
+              </div>
+
               <div class="p-3 rounded-3 bg-light border small">
                 <div class="d-flex justify-content-between mb-1">
-                  <span class="text-muted">Overlay Legend:</span>
-                  <span><span class="text-success fw-bold">Green Rect</span> = Eyes • <span class="text-primary fw-bold">Blue Circle</span> = Iris</span>
+                  <span class="text-muted">Box Colors:</span>
+                  <span><span class="text-success fw-bold">Green</span> = Eyes • <span class="text-primary fw-bold">Blue</span> = Iris</span>
                 </div>
                 <div class="d-flex justify-content-between mb-1">
-                  <span class="text-muted">Liveness Check:</span>
+                  <span class="text-muted">Blink Check:</span>
                   <span id="livenessStatusText" class="fw-semibold">Blink once in webcam</span>
                 </div>
                 <div class="d-flex justify-content-between mb-1">
-                  <span class="text-muted">Feature Vector:</span>
-                  <span id="vectorStatusText" class="fw-semibold">Waiting for dual-iris lock</span>
+                  <span class="text-muted">Scan Status:</span>
+                  <span id="vectorStatusText" class="fw-semibold">Waiting for eye lock</span>
                 </div>
                 <div class="d-flex justify-content-between">
-                  <span class="text-muted">Duplicate Threshold:</span>
-                  <span class="fw-semibold">Cosine Similarity &ge; 65%</span>
+                  <span class="text-muted">Match Limit:</span>
+                  <span class="fw-semibold">65% Similarity</span>
                 </div>
               </div>
             </div>
@@ -275,10 +288,11 @@
       const receiptSection = document.getElementById("receiptSection");
       const manifestoModal = new bootstrap.Modal(document.getElementById("manifestoModal"));
 
+      const orgCode = "OX-MAIN";
+      const kioskElectionSelect = document.getElementById("kioskElectionSelect");
+      const switchModeLink = document.getElementById("switchModeLink");
       const urlParams = new URLSearchParams(window.location.search);
-      const session = getSession() || {};
-      const orgCode = (urlParams.get("org_code") || session.orgCode || "OX-DEMO-2026").toUpperCase();
-      document.getElementById("kioskOrgBadge").textContent = `ORG: ${orgCode}`;
+      let selectedElectionId = urlParams.get("election_id") || "";
 
       // State
       let mediaStream = null;
@@ -286,7 +300,37 @@
       let faceMeshBusy = false;
       let currentSourceMode = "webcam"; // "webcam" | "photo"
       let currentIrisVector = null;
+      let irisVectorBuffer = [];
       let lockedIrisVector = null;
+      const alignmentScoreBar = document.getElementById("alignmentScoreBar");
+      const alignmentScoreText = document.getElementById("alignmentScoreText");
+
+      function updateAlignmentMeter(pct, isGood) {
+        const safe = Math.max(0, Math.min(100, Math.round(pct || 0)));
+        alignmentScoreText.textContent = `${safe}%`;
+        alignmentScoreBar.style.width = `${safe}%`;
+        alignmentScoreBar.className = `progress-bar ${safe === 0 ? "bg-secondary" : isGood ? "bg-success" : "bg-warning"}`;
+      }
+
+      function averageIrisVectors(vectors) {
+        if (!vectors || vectors.length === 0) return null;
+        if (vectors.length === 1) return vectors[0];
+        const dims = vectors[0].length;
+        const summed = new Array(dims).fill(0);
+        vectors.forEach((vec) => {
+          for (let i = 0; i < dims; i++) summed[i] += vec[i];
+        });
+        const mean = summed.reduce((a, b) => a + b, 0) / dims;
+        let sqSum = 0;
+        const centered = summed.map((v) => {
+          const d = v - mean;
+          sqSum += d * d;
+          return d;
+        });
+        const norm = Math.sqrt(sqSum);
+        if (!norm || norm < 1e-6) return vectors[vectors.length - 1];
+        return centered.map((v) => Number((v / norm).toFixed(6)));
+      }
       let voterToken = null;
       let candidates = [];
       let ballotLockedAfterCast = false;
@@ -308,9 +352,58 @@
         return d.innerHTML;
       }
 
+      function syncKioskSwitchLink() {
+        switchModeLink.href = selectedElectionId
+          ? `voter-otp.html?election_id=${encodeURIComponent(selectedElectionId)}`
+          : "voter-otp.html";
+      }
+
+      async function populateKioskElections() {
+        try {
+          const listData = await apiRequest("/elections/list");
+          const elections = listData.elections || [];
+          kioskElectionSelect.innerHTML = "";
+          if (elections.length === 0) {
+            const opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = "No elections available";
+            kioskElectionSelect.appendChild(opt);
+            return;
+          }
+          elections.forEach((item) => {
+            const opt = document.createElement("option");
+            opt.value = String(item.election_id);
+            opt.textContent = `${item.title} (${item.status})`;
+            kioskElectionSelect.appendChild(opt);
+          });
+          if (selectedElectionId && elections.some((x) => String(x.election_id) === String(selectedElectionId))) {
+            kioskElectionSelect.value = String(selectedElectionId);
+          } else {
+            selectedElectionId = String(elections[0].election_id);
+            kioskElectionSelect.value = selectedElectionId;
+          }
+          syncKioskSwitchLink();
+        } catch (err) {
+          // Non-fatal fallback
+        }
+      }
+
+      kioskElectionSelect.addEventListener("change", () => {
+        selectedElectionId = kioskElectionSelect.value;
+        syncKioskSwitchLink();
+        resetForNextVoter();
+        loadElectionInfo();
+      });
+
       async function loadElectionInfo() {
         try {
-          const data = await apiRequest(`/elections/active?org_code=${encodeURIComponent(orgCode)}`);
+          const qs = selectedElectionId ? `?election_id=${encodeURIComponent(selectedElectionId)}` : "";
+          const data = await apiRequest(`/elections/active${qs}`);
+          selectedElectionId = String(data.election.id || selectedElectionId || "");
+          if (kioskElectionSelect.options.length && selectedElectionId) {
+            kioskElectionSelect.value = selectedElectionId;
+          }
+          syncKioskSwitchLink();
           document.getElementById("kioskElectionTitle").textContent = data.election.title;
           candidates = data.candidates || [];
         } catch (err) {
@@ -465,17 +558,18 @@
 
         const eyeDist = Math.hypot((rIris.x - lIris.x) * w, (rIris.y - lIris.y) * h);
         const rollSlope = Math.abs((rIris.y - lIris.y) * h) / (eyeDist || 1);
+        const rawScore = (widthRatio * 0.4 + yawSymmetry * 0.4 + Math.max(0, 1 - rollSlope * 3) * 0.2) * 100;
 
         if (eyeDist < w * 0.08) {
-          return { ok: false, reason: "Move closer to camera" };
+          return { ok: false, score: Math.min(45, rawScore), reason: "Move closer to camera" };
         }
         if (widthRatio < 0.78 || yawSymmetry < 0.65) {
-          return { ok: false, reason: "Side face detected — look straight" };
+          return { ok: false, score: Math.min(55, rawScore), reason: "Side face detected — look straight" };
         }
         if (rollSlope > 0.16) {
-          return { ok: false, reason: "Keep head level" };
+          return { ok: false, score: Math.min(60, rawScore), reason: "Keep head level" };
         }
-        return { ok: true, eyeAngle: Math.atan2((rIris.y - lIris.y) * h, (rIris.x - lIris.x) * w) };
+        return { ok: true, score: rawScore, eyeAngle: Math.atan2((rIris.y - lIris.y) * h, (rIris.x - lIris.x) * w) };
       }
 
       function _ptDist(a, b, w, h) {
@@ -549,8 +643,10 @@
         if (faces.length === 0 || !faces[0][LEFT_IRIS_CENTER] || !faces[0][RIGHT_IRIS_CENTER]) {
           landmarkBadge.className = "badge bg-warning text-dark";
           landmarkBadge.textContent = "Eyes Not Detected";
-          vectorStatusText.textContent = "Align both eyes clearly in view";
+          vectorStatusText.textContent = "Look at the camera clearly";
+          updateAlignmentMeter(0, false);
           currentIrisVector = null;
+          irisVectorBuffer = [];
           if (!voterToken) verifyIrisBtn.disabled = true;
           clearZoomCanvas();
           return;
@@ -569,6 +665,7 @@
         const rr = computeIrisRadius(lm, RIGHT_IRIS_CENTER, RIGHT_IRIS_RING, w, h, Math.max(7, rightBox.w * 0.16));
 
         const pose = checkFrontalPose(lm, w, h);
+        updateAlignmentMeter(pose.score || 0, pose.ok);
 
         // Bounding rectangles around BOTH eyes (Green when frontal, Red/Amber when side-face)
         oCtx.strokeStyle = pose.ok ? "#22c55e" : "#ef4444";
@@ -589,8 +686,9 @@
         if (!pose.ok) {
           landmarkBadge.className = "badge text-bg-danger";
           landmarkBadge.textContent = pose.reason;
-          vectorStatusText.textContent = `Blocked: ${pose.reason}`;
+          vectorStatusText.textContent = `Hold on: ${pose.reason}`;
           currentIrisVector = null;
+          irisVectorBuffer = [];
           if (!ballotLockedAfterCast) verifyIrisBtn.disabled = true;
           clearZoomCanvas();
           return;
@@ -648,14 +746,22 @@
           return;
         }
 
-        // Extract lighting-normalized (zero-mean, unit-norm) grayscale vector
+        // Extract lighting-normalized grayscale vector (averaged over up to 5 centered frames)
         const vec = extractNormalizedIrisVector(zoomRawCanvas);
         if (vec) {
-          currentIrisVector = vec;
+          if (currentSourceMode === "webcam") {
+            irisVectorBuffer.push(vec);
+            if (irisVectorBuffer.length > 5) irisVectorBuffer.shift();
+            currentIrisVector = averageIrisVectors(irisVectorBuffer);
+            vectorStatusText.textContent = `Ready (${irisVectorBuffer.length}/5 frames combined)`;
+          } else {
+            irisVectorBuffer = [vec];
+            currentIrisVector = vec;
+            vectorStatusText.textContent = "Photo scan ready";
+          }
           landmarkBadge.className = "badge text-bg-success";
-          landmarkBadge.textContent = currentSourceMode === "webcam" ? "Live Blink + Iris Locked" : "Dual Iris Locked (468 & 473)";
-          livenessStatusText.textContent = currentSourceMode === "webcam" ? "Live blink passed" : "Photo upload mode";
-          vectorStatusText.textContent = `${vec.length}-dim Zero-Mean Unit-Norm Ready`;
+          landmarkBadge.textContent = currentSourceMode === "webcam" ? "Blink + Iris Ready" : "Photo Iris Ready";
+          livenessStatusText.textContent = currentSourceMode === "webcam" ? "Blink passed" : "Photo upload mode";
           if (!ballotLockedAfterCast) {
             verifyIrisBtn.disabled = false;
           }
@@ -788,6 +894,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               org_code: orgCode,
+              election_id: selectedElectionId ? Number(selectedElectionId) : undefined,
               iris_vector: currentIrisVector
             })
           });
@@ -957,12 +1064,14 @@
         clearZoomCanvas();
 
         currentIrisVector = null;
+        irisVectorBuffer = [];
         lockedIrisVector = null;
         voterToken = null;
         ballotLockedAfterCast = false;
         blinkVerified = false;
         sawBlinkDip = false;
         peakEAR = 0;
+        updateAlignmentMeter(0, false);
         livenessStatusText.textContent = "Blink once in webcam";
 
         duplicateBox.classList.add("d-none");
@@ -971,8 +1080,8 @@
         verifyIrisBtn.disabled = true;
 
         landmarkBadge.className = "badge bg-secondary";
-        landmarkBadge.textContent = "No Iris Locked";
-        vectorStatusText.textContent = "Waiting for dual-iris lock";
+        landmarkBadge.textContent = "No Eye Lock";
+        vectorStatusText.textContent = "Waiting for eye lock";
         document.getElementById("irisAlert").innerHTML = "";
         showAlert("irisAlert", "Ready for Next Voter! Position eyes inside webcam or upload a photo.", "info");
 
@@ -983,6 +1092,7 @@
       nextVoterAfterCastBtn.addEventListener("click", resetForNextVoter);
 
       clearZoomCanvas();
+      await populateKioskElections();
       await loadElectionInfo();
       await startWebcam();
     });

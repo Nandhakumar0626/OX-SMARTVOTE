@@ -15,6 +15,20 @@ def to_utc_iso(dt):
     return dt.astimezone(timezone.utc).isoformat()
 
 
+def sync_election_status(election):
+    """Automatically mark a LIVE election as CLOSED once its scheduled end_time passes."""
+    if not election or election.status != "LIVE" or not election.end_time:
+        return False
+    end_dt = election.end_time
+    if end_dt.tzinfo is None:
+        end_dt = end_dt.replace(tzinfo=timezone.utc)
+    if end_dt <= utc_now():
+        election.status = "CLOSED"
+        db.session.commit()
+        return True
+    return False
+
+
 class Role(db.Model):
     """User roles supporting 7-role RBAC across the platform."""
 

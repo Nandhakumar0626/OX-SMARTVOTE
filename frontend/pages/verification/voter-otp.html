@@ -25,13 +25,13 @@
         <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
           <li class="nav-item"><a class="nav-link ox-nav-link" href="../../index.html">Home</a></li>
           <li class="nav-item"><a class="nav-link ox-nav-link" href="face-liveness.html">Iris Kiosk</a></li>
-          <li class="nav-item"><a class="nav-link ox-nav-link" href="../../login.html">Admin / Staff Login</a></li>
+          <li class="nav-item"><a class="nav-link ox-nav-link" href="../../login.html">User Login</a></li>
         </ul>
       </div>
     </div>
   </nav>
 
-  <!-- ==================== 2-MODE VOTER VERIFICATION ==================== -->
+  <!-- ==================== VOTER VERIFICATION ==================== -->
   <main class="ox-auth-wrapper">
     <div class="container">
       <div class="row justify-content-center align-items-stretch g-4">
@@ -41,35 +41,38 @@
           <div class="ox-preview-card h-100 d-flex flex-column justify-content-between">
             <div>
               <span class="ox-pill mb-3 text-info border-info border-opacity-25 bg-info bg-opacity-10">
-                <i class="bi bi-shield-check"></i> 2 Active Verification Methods
+                <i class="bi bi-shield-check"></i> Quick Voter Check
               </span>
               <h2 class="fw-bold text-white mb-3" id="leftElectionTitle">
                 Student Council General Election 2026
               </h2>
               <p class="small text-secondary mb-4">
-                Organization Admin selects between <strong>Email OTP</strong> and <strong>Iris Biometric Verification</strong> (with MediaPipe dual-iris duplicate vote detection).
+                Chosen by the election host — verify with <strong>Email OTP</strong> or <strong>Iris Camera Scan</strong> to open the voting page.
               </p>
 
               <div class="p-3 rounded-3 mb-3" style="background: rgba(255,255,255,0.06);">
-                <div class="small text-info fw-semibold mb-1">Active Organization Mode</div>
-                <div class="fw-bold text-white fs-5" id="activeModeDisplay">EMAIL_OTP</div>
+                <div class="small text-info fw-semibold mb-1">Current Verification Method</div>
+                <div class="fw-bold text-white fs-5" id="activeModeDisplay">Loading...</div>
                 <div class="small text-secondary mt-1" id="activeModeHint">
-                  Verify with auto-generated 6-digit Email OTP.
+                  Checking election settings...
                 </div>
               </div>
 
               <div class="small text-secondary">
-                <div class="fw-semibold text-white mb-1">Supported Voter Verification Flows:</div>
+                <div class="fw-semibold text-white mb-1">How You Can Verify:</div>
                 <ul class="ps-3 mb-0">
-                  <li><strong>Email OTP:</strong> Enter any valid email to receive a 6-digit OTP</li>
-                  <li><strong>Iris Biometric:</strong> Normal webcam or photo dual-iris scan blocks duplicate voting (&ge; 65% similarity)</li>
+                  <li><strong>Email OTP:</strong> Enter your email to get a 6-digit code</li>
+                  <li><strong>Iris Scan:</strong> Camera iris check blocks duplicate votes automatically</li>
                 </ul>
               </div>
             </div>
 
             <div class="pt-4 mt-4 border-top border-secondary border-opacity-25 small text-secondary">
+              <div id="otpCountdownBox" class="text-warning fw-semibold mb-1 d-none">
+                <i class="bi bi-clock me-1"></i><span id="otpCountdownText"></span>
+              </div>
               <i class="bi bi-lock-fill text-success me-1"></i>
-              One Person, One Vote enforced at SQLite database level.
+              One Person, One Vote enforced automatically.
             </div>
           </div>
         </div>
@@ -77,25 +80,30 @@
         <!-- Right Verification Card -->
         <div class="col-12 col-lg-6 order-1 order-lg-2">
           <div class="ox-card p-4 p-md-5 h-100">
-            <div class="mb-4">
-              <span class="badge bg-primary bg-opacity-10 text-primary mb-2" id="modeBadge">
-                Live Backend Connected
-              </span>
-              <h3 class="fw-bold mb-1">Voter Identity Verification</h3>
-              <p class="text-muted small mb-0">
-                Enter your Organization Code to load the active verification method.
-              </p>
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-4">
+              <div>
+                <span class="badge bg-primary bg-opacity-10 text-primary mb-2" id="modeBadge">
+                  Connected
+                </span>
+                <h3 class="fw-bold mb-1">Verify Before Voting</h3>
+                <p class="text-muted small mb-0">
+                  No sign-up needed. Choose an election and verify below to vote.
+                </p>
+              </div>
+              <button class="btn btn-ox-outline btn-sm" type="button" id="refreshModeBtn">
+                <i class="bi bi-arrow-clockwise"></i>
+              </button>
             </div>
 
             <div id="verifyAlert"></div>
 
-            <!-- Organization Picker -->
             <div class="mb-3">
-              <label for="orgCodeInput" class="form-label small fw-semibold">Organization / Election Code</label>
-              <div class="input-group">
-                <input type="text" class="form-control" id="orgCodeInput" value="OX-DEMO-2026" placeholder="e.g. OX-DEMO-2026" />
-                <button class="btn btn-ox-outline" type="button" id="loadModeBtn">Load Mode</button>
-              </div>
+              <label for="electionSelect" class="form-label small fw-semibold">
+                <i class="bi bi-ui-checks-grid me-1 text-primary"></i>Select Active Election
+              </label>
+              <select class="form-select" id="electionSelect">
+                <option value="">Loading active elections...</option>
+              </select>
             </div>
 
             <!-- MODE 1: EMAIL OTP -->
@@ -136,13 +144,13 @@
               <div class="p-3 rounded-3 bg-light border mb-3 small">
                 <div class="fw-bold text-primary mb-1"><i class="bi bi-eye me-1"></i>Dual-Eye &amp; Iris Biometric Check Active</div>
                 <p class="text-muted mb-0">
-                  Uses MediaPipe FaceMesh (landmarks 468 &amp; 473) with a 4x zoomed dual-iris viewer, cosine similarity duplicate detection, and unified ballot booth.
+                  Uses MediaPipe FaceMesh (landmarks 468 &amp; 473) with eye-blink anti-spoof, 4x zoomed dual-iris viewer, duplicate vote blocking, and inline ballot.
                 </p>
               </div>
               <div class="d-grid">
-                <button type="button" class="btn btn-ox-primary py-2 fw-semibold" id="launchIrisKioskBtn">
+                <a href="face-liveness.html" id="launchIrisKioskLink" class="btn btn-ox-primary py-2 fw-semibold">
                   <i class="bi bi-camera-video me-2"></i>Launch Iris Biometric Voting Kiosk
-                </button>
+                </a>
               </div>
             </div>
 
@@ -158,7 +166,7 @@
       <span>&copy; <span data-ox-year></span> OX SMARTVOTE (OX7)</span>
       <div class="d-flex gap-3">
         <a href="../../index.html">Home</a>
-        <a href="../../login.html">Admin Login</a>
+        <a href="../../login.html">User Login</a>
       </div>
     </div>
   </footer>
@@ -168,11 +176,15 @@
 
   <script>
     document.addEventListener("DOMContentLoaded", () => {
-      const orgInput = document.getElementById("orgCodeInput");
-      const loadModeBtn = document.getElementById("loadModeBtn");
+      const refreshModeBtn = document.getElementById("refreshModeBtn");
       const activeModeDisplay = document.getElementById("activeModeDisplay");
       const activeModeHint = document.getElementById("activeModeHint");
       const leftElectionTitle = document.getElementById("leftElectionTitle");
+      const electionSelect = document.getElementById("electionSelect");
+      const launchIrisKioskLink = document.getElementById("launchIrisKioskLink");
+
+      const urlParams = new URLSearchParams(window.location.search);
+      let selectedElectionId = urlParams.get("election_id") || "";
 
       const panels = {
         EMAIL_OTP: document.getElementById("panelEmailOtp"),
@@ -192,36 +204,110 @@
         panels[safeMode].classList.remove("d-none");
       }
 
-      async function loadVerificationConfig() {
-        const orgCode = orgInput.value.trim().toUpperCase() || "OX-DEMO-2026";
+      function syncIrisKioskLink() {
+        launchIrisKioskLink.href = selectedElectionId
+          ? `face-liveness.html?election_id=${encodeURIComponent(selectedElectionId)}`
+          : "face-liveness.html";
+      }
+
+      async function populateElectionsDropdown() {
         try {
-          const data = await apiRequest(`/verification/config/${encodeURIComponent(orgCode)}`);
-          leftElectionTitle.textContent = data.election_title;
-          showPanelForMode(data.verification_mode);
-          showAlert("verifyAlert", `Loaded active mode '${data.verification_mode}' for ${data.org_code}.`, "info");
+          const listData = await apiRequest("/elections/list");
+          const elections = listData.elections || [];
+          electionSelect.innerHTML = "";
+          if (elections.length === 0) {
+            const opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = "No elections available";
+            electionSelect.appendChild(opt);
+            return;
+          }
+          elections.forEach((item) => {
+            const opt = document.createElement("option");
+            opt.value = String(item.election_id);
+            opt.textContent = `${item.title} (${item.status}) • ${item.verification_mode}`;
+            electionSelect.appendChild(opt);
+          });
+          if (selectedElectionId && elections.some((x) => String(x.election_id) === String(selectedElectionId))) {
+            electionSelect.value = String(selectedElectionId);
+          } else {
+            selectedElectionId = String(elections[0].election_id);
+            electionSelect.value = selectedElectionId;
+          }
+          syncIrisKioskLink();
         } catch (err) {
-          showAlert("verifyAlert", `Could not load backend config (${err.message}). Make sure Flask server is running.`, "warning");
+          // Non-fatal fallback to default /verification/config
         }
       }
 
-      function proceedToBallot(result, orgCode) {
+      async function loadVerificationConfig() {
+        try {
+          const qs = selectedElectionId ? `?election_id=${encodeURIComponent(selectedElectionId)}` : "";
+          const data = await apiRequest(`/verification/config${qs}`);
+          selectedElectionId = String(data.election_id || selectedElectionId || "");
+          if (electionSelect.options.length && selectedElectionId) {
+            electionSelect.value = selectedElectionId;
+          }
+          syncIrisKioskLink();
+          leftElectionTitle.textContent = data.election_title;
+          showPanelForMode(data.verification_mode);
+
+          const cBox = document.getElementById("otpCountdownBox");
+          const cText = document.getElementById("otpCountdownText");
+          if (window._oxOtpTimer) clearInterval(window._oxOtpTimer);
+          if (data.end_time) {
+            const renderTick = () => {
+              const diff = new Date(data.end_time).getTime() - Date.now();
+              if (diff <= 0) {
+                cText.textContent = "Voting time ended";
+                clearInterval(window._oxOtpTimer);
+                return;
+              }
+              const m = Math.floor(diff / 60000);
+              const h = Math.floor(m / 60);
+              const s = Math.floor((diff % 60000) / 1000);
+              cText.textContent = h > 0 ? `Ends in ${h}h ${m % 60}m ${s}s` : `Ends in ${m}m ${s}s`;
+            };
+            cBox.classList.remove("d-none");
+            renderTick();
+            window._oxOtpTimer = setInterval(renderTick, 1000);
+          } else {
+            cBox.classList.add("d-none");
+          }
+        } catch (err) {
+          showAlert("verifyAlert", `Could not load verification mode (${err.message}).`, "warning");
+        }
+      }
+
+      function proceedToBallot(result) {
         saveSession({
           token: result.token,
           role: "voter",
-          orgCode,
+          electionId: selectedElectionId || result.user?.election_id || null,
           user: { ...(result.user || {}), otpVerified: true },
           isPreview: false
         });
         showAlert("verifyAlert", "Verified! Opening Voter Ballot Booth...", "success");
-        setTimeout(() => { window.location.href = "../../dashboards/voter.html"; }, 700);
+        const q = selectedElectionId ? `?election_id=${encodeURIComponent(selectedElectionId)}` : "";
+        setTimeout(() => { window.location.href = `../../dashboards/voter.html${q}`; }, 700);
       }
 
-      loadModeBtn.addEventListener("click", loadVerificationConfig);
+      electionSelect.addEventListener("change", () => {
+        selectedElectionId = electionSelect.value;
+        document.getElementById("verifyEmailOtpForm").classList.add("d-none");
+        document.getElementById("demoOtpBanner").classList.add("d-none");
+        document.getElementById("verifyAlert").innerHTML = "";
+        loadVerificationConfig();
+      });
+
+      refreshModeBtn.addEventListener("click", async () => {
+        await populateElectionsDropdown();
+        await loadVerificationConfig();
+      });
 
       // Email OTP Flow
       document.getElementById("sendEmailOtpForm").addEventListener("submit", async (e) => {
         e.preventDefault();
-        const orgCode = orgInput.value.trim().toUpperCase() || "OX-DEMO-2026";
         const email = document.getElementById("voterEmail").value.trim();
         if (!email || !email.includes("@")) {
           showAlert("verifyAlert", "Please enter a valid email address.", "warning");
@@ -230,7 +316,10 @@
         try {
           const res = await apiRequest("/verification/send-otp", {
             method: "POST",
-            body: JSON.stringify({ org_code: orgCode, email })
+            body: JSON.stringify({
+              email,
+              election_id: selectedElectionId ? Number(selectedElectionId) : undefined
+            })
           });
           if (res.demo_otp) {
             document.getElementById("demoOtpValue").textContent = res.demo_otp;
@@ -247,27 +336,24 @@
 
       document.getElementById("verifyEmailOtpForm").addEventListener("submit", async (e) => {
         e.preventDefault();
-        const orgCode = orgInput.value.trim().toUpperCase() || "OX-DEMO-2026";
         const email = document.getElementById("voterEmail").value.trim();
         const otp = document.getElementById("emailOtpInput").value.trim();
         try {
           const res = await apiRequest("/verification/verify-otp", {
             method: "POST",
-            body: JSON.stringify({ org_code: orgCode, email, otp })
+            body: JSON.stringify({
+              email,
+              otp,
+              election_id: selectedElectionId ? Number(selectedElectionId) : undefined
+            })
           });
-          proceedToBallot(res, orgCode);
+          proceedToBallot(res);
         } catch (err) {
           showAlert("verifyAlert", err.message, "danger");
         }
       });
 
-      // Iris Biometric Kiosk Launch
-      document.getElementById("launchIrisKioskBtn").addEventListener("click", () => {
-        const orgCode = orgInput.value.trim().toUpperCase() || "OX-DEMO-2026";
-        window.location.href = `face-liveness.html?org_code=${encodeURIComponent(orgCode)}`;
-      });
-
-      loadVerificationConfig();
+      populateElectionsDropdown().then(loadVerificationConfig);
     });
   </script>
 </body>

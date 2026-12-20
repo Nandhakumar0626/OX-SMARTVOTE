@@ -67,11 +67,11 @@
 
       <div id="voterAlert"></div>
 
-      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
-          <h4 class="fw-bold mb-1">Official Candidates &amp; Digital Manifestos</h4>
+          <h4 class="fw-bold mb-1">Candidates &amp; Promises</h4>
           <p class="text-muted small mb-0">
-            Review manifestos or compare promises side by side before casting your encrypted ballot.
+            Check candidate details or compare promises before voting.
           </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
@@ -171,11 +171,13 @@
 
   <script>
     document.addEventListener("DOMContentLoaded", async () => {
-      const session = getSession() || { orgCode: "OX-DEMO-2026", user: { identifier: "DEMO" }, isPreview: true };
-      const orgCode = session.orgCode || "OX-DEMO-2026";
-      const voterId = session.user?.identifier || session.user?.mobile || "DEMO";
+      const session = getSession() || { user: { identifier: "VOTER" }, isPreview: true };
+      const urlParams = new URLSearchParams(window.location.search);
+      const electionId = urlParams.get("election_id") || session.electionId || "";
+      const orgCode = "OX-MAIN";
+      const voterId = session.user?.identifier || "Verified Voter";
 
-      document.getElementById("orgBadge").textContent = `ORG: ${orgCode}`;
+      document.getElementById("orgBadge").textContent = "ACTIVE ELECTION";
       document.getElementById("voterIdentityText").textContent =
         `Verified Voter: ${voterId} • One Person, One Vote Enforced`;
 
@@ -195,12 +197,13 @@
 
       async function loadFromBackend() {
         try {
-          const data = await apiRequest(`/elections/active?org_code=${encodeURIComponent(orgCode)}`);
+          const qs = electionId ? `?election_id=${encodeURIComponent(electionId)}` : "";
+          const data = await apiRequest(`/elections/active${qs}`);
           electionTitle = data.election.title;
           candidates = data.candidates || [];
           document.getElementById("electionTitleHeading").textContent = electionTitle;
           document.getElementById("syncSourceBadge").innerHTML =
-            '<i class="bi bi-database-check me-1"></i>Live SQLite Connected';
+            '<i class="bi bi-database-check me-1"></i>Database Connected';
         } catch (err) {
           candidates = [];
           document.getElementById("syncSourceBadge").innerHTML =

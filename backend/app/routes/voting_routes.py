@@ -19,7 +19,7 @@ from app.models import (
     VoteReceipt,
     VoterIrisRecord,
 )
-from app.models.core_models import to_utc_iso, utc_now
+from app.models.core_models import sync_election_status, to_utc_iso, utc_now
 from app.security.crypto_service import decrypt_ballot, encrypt_ballot
 from app.security.rbac import record_audit, require_roles
 from app.verification.iris_service import find_duplicate_iris, normalize_iris_vector
@@ -57,7 +57,7 @@ def cast_vote():
         return jsonify({"error": "Candidate ID is required."}), 400
 
     election = db.session.get(Election, election_id)
-    if not election or election.status != "LIVE":
+    if not election or sync_election_status(election) or election.status != "LIVE":
         return jsonify({"error": "Election is not currently LIVE."}), 403
 
     cand = Candidate.query.filter_by(organization_id=org_id, candidate_code=candidate_code).first()
@@ -205,27 +205,51 @@ def verify_receipt(receipt_code):
     }), 200
 
 
+@voting_bp.get("/results")
 @voting_bp.get("/results/<org_code>")
-def get_election_results(org_code):
+def get_election_results(org_code=None):
     """Decrypt anonymous ballots only in aggregate to compute candidate standings."""
-    org = Organization.query.filter_by(code=org_code.strip().upper()).first()
-    if not org:
-        return jsonify({"error": "Organization not found."}), 404
+    el_id = request.args.get("election_id", type=int)
+    election = None
+    org = None
 
-    election = Election.query.filter_by(organization_id=org.id).order_by(Election.id.desc()).first()
+    if el_id:
+        election = db.session.get(Election, el_id)
+        if election:
+            org = db.session.get(Organization, election.organization_id)
     if not election:
-        return jsonify({"error": "No election found for this organization."}), 404
+        if org_code:
+            org = Organization.query.filter_by(code=org_code.strip().upper()).first()
+        if not org:
+            org = Organization.query.order_by(Organization.id.asc()).first()
+        if org:
+            election = Election.query.filter_by(organization_id=org.id).order_by(Election.id.desc()).first()
 
+    if not org:
+        return jsonify({"error": "Election system not found."}), 404
+    if not election:
+        return jsonify({"error": "No election found."}), 404
+
+    sync_election_status(election)
     links = ElectionCandidate.query.filter_by(election_id=election.id).all()
     candidates = Candidate.query.filter(Candidate.id.in_([l.candidate_id for l in links])).all() if links else []
 
     counts = {c.candidate_code: 0 for c in candidates}
-    votes = Vote.query.filter_by(election_id=election.id).all()
+    hour_buckets = {}
+    votes = Vote.query.filter_by(election_id=election.id).order_by(Vote.cast_at.asc()).all()
     for v in votes:
         data = decrypt_ballot(v.encrypted_ballot)
         code = data.get("candidate_code")
         if code in counts:
             counts[code] += 1
+        if v.cast_at:
+            bucket_dt = v.cast_at.replace(minute=0, second=0, microsecond=0)
+            bucket_key = to_utc_iso(bucket_dt)
+            hour_buckets[bucket_key] = hour_buckets.get(bucket_key, 0) + 1
+
+    hourly_votes = [{"hour": k, "count": hour_buckets[k]} for k in sorted(hour_buckets.keys())]
+    expected = election.expected_voters
+    turnout_percent = round((len(votes) / expected) * 100.0, 1) if expected and expected > 0 else None
 
     standings = [
         {
@@ -241,8 +265,13 @@ def get_election_results(org_code):
 
     return jsonify({
         "org_code": org.code,
+        "election_id": election.id,
         "election_title": election.title,
         "election_status": election.status,
+        "end_time": to_utc_iso(election.end_time),
+        "expected_voters": expected,
+        "turnout_percent": turnout_percent,
         "total_votes": len(votes),
+        "hourly_votes": hourly_votes,
         "standings": standings,
     }), 200

@@ -18,6 +18,7 @@ class Election(db.Model):
     verification_mode = db.Column(db.String(40), nullable=False, default="EMAIL_OTP")
     start_time = db.Column(db.DateTime(timezone=True), nullable=True)
     end_time = db.Column(db.DateTime(timezone=True), nullable=True)
+    expected_voters = db.Column(db.Integer, nullable=True)
     created_at = db.Column(db.DateTime(timezone=True), default=utc_now, nullable=False)
 
     organization = db.relationship("Organization", back_populates="elections")

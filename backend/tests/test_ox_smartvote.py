@@ -20,18 +20,15 @@ def client():
         db.drop_all()
 
 
-def _login(client, org_code, role, identifier, password="Pass@123"):
+def _admin_login(client, username="admin", password="Admin@123"):
     res = client.post(
         "/api/auth/login",
-        json={
-            "org_code": org_code,
-            "role": role,
-            "identifier": identifier,
-            "password": password,
-        },
+        json={"username": username, "password": password},
     )
     assert res.status_code == 200
-    return res.get_json()["token"]
+    data = res.get_json()
+    assert data["user"]["role"] == "admin"
+    return data["token"]
 
 
 def test_health_check(client):
@@ -40,43 +37,64 @@ def test_health_check(client):
     assert res.get_json()["status"] == "ok"
 
 
-def test_rbac_separation_and_org_isolation(client):
-    # Election Officer cannot add or modify candidates
-    eo_token = _login(client, "OX-DEMO-2026", "election_officer", "OX-EO-01")
-    res = client.post(
-        "/api/candidates",
-        headers={"Authorization": f"Bearer {eo_token}"},
-        json={"name": "Unauthorized Cand", "party": "Test"},
-    )
-    assert res.status_code == 403
+def test_single_admin_login_and_voter_rbac_separation(client):
+    # Wrong password rejected
+    bad_res = client.post("/api/auth/login", json={"username": "admin", "password": "wrong"})
+    assert bad_res.status_code == 401
 
-    # Organization Admin cannot view platform-wide organization list
-    org_token = _login(client, "OX-DEMO-2026", "organization_admin", "OX-ORG-01")
-    res_orgs = client.get(
-        "/api/organizations",
-        headers={"Authorization": f"Bearer {org_token}"},
+    # Valid single username+password login succeeds
+    admin_token = _admin_login(client)
+
+    # Admin can add a candidate without party (defaults to Independent) and with photo
+    cand_res = client.post(
+        "/api/candidates",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={
+            "name": "Priya Nair",
+            "party": "",
+            "photo": "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+        },
     )
-    assert res_orgs.status_code == 403
+    assert cand_res.status_code == 201
+    cand = cand_res.get_json()["candidate"]
+    assert cand["party"] == "Independent"
+    assert cand["photo"].startswith("data:image/jpeg;base64,")
+
+    # Voter JWT cannot access admin endpoints (strict separation)
+    otp_res = client.post("/api/verification/send-otp", json={"email": "v@college.edu"})
+    demo_otp = otp_res.get_json()["demo_otp"]
+    ver_res = client.post("/api/verification/verify-otp", json={"email": "v@college.edu", "otp": demo_otp})
+    voter_token = ver_res.get_json()["token"]
+
+    denied = client.post(
+        "/api/candidates",
+        headers={"Authorization": f"Bearer {voter_token}"},
+        json={"name": "Voter Hack"},
+    )
+    assert denied.status_code == 403
+
+    ledger_denied = client.get(
+        "/api/integrity/ledger",
+        headers={"Authorization": f"Bearer {voter_token}"},
+    )
+    assert ledger_denied.status_code == 403
 
 
 def test_email_otp_and_one_person_one_vote(client):
-    # 1. Request Email OTP
     otp_res = client.post(
         "/api/verification/send-otp",
-        json={"org_code": "OX-DEMO-2026", "email": "student1@college.edu"},
+        json={"email": "student1@college.edu"},
     )
     assert otp_res.status_code == 200
     demo_otp = otp_res.get_json()["demo_otp"]
 
-    # 2. Verify OTP -> get voter JWT
     ver_res = client.post(
         "/api/verification/verify-otp",
-        json={"org_code": "OX-DEMO-2026", "email": "student1@college.edu", "otp": demo_otp},
+        json={"email": "student1@college.edu", "otp": demo_otp},
     )
     assert ver_res.status_code == 200
     voter_token = ver_res.get_json()["token"]
 
-    # 3. Cast encrypted vote
     cast_res = client.post(
         "/api/voting/cast",
         headers={"Authorization": f"Bearer {voter_token}"},
@@ -87,7 +105,7 @@ def test_email_otp_and_one_person_one_vote(client):
     assert receipt["receipt_code"].startswith("OX7-RCPT-")
     assert "CAND-101" not in json.dumps(receipt)
 
-    # 4. Second vote attempt must fail (One Person, One Vote)
+    # Second vote attempt must fail (One Person, One Vote)
     second_cast = client.post(
         "/api/voting/cast",
         headers={"Authorization": f"Bearer {voter_token}"},
@@ -95,15 +113,15 @@ def test_email_otp_and_one_person_one_vote(client):
     )
     assert second_cast.status_code == 403
 
-    # 5. Public receipt verification confirms inclusion without exposing choice
+    # Public receipt verification confirms inclusion without exposing choice
     rcpt_res = client.get(f"/api/receipts/verify/{receipt['receipt_code']}")
     assert rcpt_res.status_code == 200
     rcpt_data = rcpt_res.get_json()
     assert rcpt_data["verified"] is True
     assert "CAND-101" not in json.dumps(rcpt_data)
 
-    # 6. Aggregate tally reflects 1 vote for CAND-101
-    results_res = client.get("/api/results/OX-DEMO-2026")
+    # Aggregate tally reflects 1 vote for CAND-101
+    results_res = client.get("/api/results")
     assert results_res.status_code == 200
     results_data = results_res.get_json()
     assert results_data["total_votes"] == 1
@@ -112,30 +130,29 @@ def test_email_otp_and_one_person_one_vote(client):
 
 
 def test_verification_config_only_exposes_two_active_modes(client):
-    cfg_res = client.get("/api/verification/config/OX-DEMO-2026")
+    cfg_res = client.get("/api/verification/config")
     assert cfg_res.status_code == 200
     assert cfg_res.get_json()["available_modes"] == ["EMAIL_OTP", "IRIS_BIOMETRIC"]
 
-    org_token = _login(client, "OX-DEMO-2026", "organization_admin", "OX-ORG-01")
+    admin_token = _admin_login(client)
     bad_mode = client.post(
         "/api/elections/active",
-        headers={"Authorization": f"Bearer {org_token}"},
+        headers={"Authorization": f"Bearer {admin_token}"},
         json={"title": "Test", "status": "LIVE", "verification_mode": "ONE_TIME_TOKEN"},
     )
     assert bad_mode.status_code == 400
 
 
 def test_tamper_evident_ledger_detection(client):
-    auditor_token = _login(client, "OX-DEMO-2026", "independent_auditor", "OX-AUD-01")
+    admin_token = _admin_login(client)
 
     ok_res = client.get(
         "/api/integrity/ledger",
-        headers={"Authorization": f"Bearer {auditor_token}"},
+        headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert ok_res.status_code == 200
     assert ok_res.get_json()["intact"] is True
 
-    # Simulate database tampering on Block #1
     with client.application.app_context():
         entry = LedgerEntry.query.filter_by(block_index=1).first()
         entry.event_summary = "TAMPERED_DATA"
@@ -143,7 +160,7 @@ def test_tamper_evident_ledger_detection(client):
 
     bad_res = client.get(
         "/api/integrity/ledger",
-        headers={"Authorization": f"Bearer {auditor_token}"},
+        headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert bad_res.status_code == 200
     bad_data = bad_res.get_json()
@@ -152,11 +169,11 @@ def test_tamper_evident_ledger_detection(client):
 
 
 def test_offline_sync_conflict_blocking(client):
-    eo_token = _login(client, "OX-DEMO-2026", "election_officer", "OX-EO-01")
+    admin_token = _admin_login(client)
 
     sync_1 = client.post(
         "/api/offline/sync",
-        headers={"Authorization": f"Bearer {eo_token}"},
+        headers={"Authorization": f"Bearer {admin_token}"},
         json={
             "booth_name": "Auditorium Booth",
             "packets": [{"voter_identifier": "22CS001", "candidate_code": "CAND-102"}],
@@ -165,10 +182,9 @@ def test_offline_sync_conflict_blocking(client):
     assert sync_1.status_code == 201
     assert sync_1.get_json()["accepted_votes"] == 1
 
-    # Duplicate packet for same voter must be flagged and blocked
     sync_2 = client.post(
         "/api/offline/sync",
-        headers={"Authorization": f"Bearer {eo_token}"},
+        headers={"Authorization": f"Bearer {admin_token}"},
         json={
             "booth_name": "Auditorium Booth",
             "packets": [{"voter_identifier": "22CS001", "candidate_code": "CAND-102"}],
@@ -184,13 +200,13 @@ def test_ai_anomaly_burst_detection(client):
     for idx in range(6):
         client.post(
             "/api/verification/send-otp",
-            json={"org_code": "OX-DEMO-2026", "email": f"burst{idx}@college.edu"},
+            json={"email": f"burst{idx}@college.edu"},
         )
 
-    auditor_token = _login(client, "OX-DEMO-2026", "independent_auditor", "OX-AUD-01")
+    admin_token = _admin_login(client)
     scan_res = client.post(
         "/api/ai/scan",
-        headers={"Authorization": f"Bearer {auditor_token}"},
+        headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert scan_res.status_code == 200
     alert_types = [a["alert_type"] for a in scan_res.get_json()["alerts"]]
@@ -198,7 +214,6 @@ def test_ai_anomaly_burst_detection(client):
 
 
 def _make_iris_vector(seed_phase: float, dims: int = 512) -> list[float]:
-    """Generate a deterministic non-flat vector mimicking a normalized dual-iris crop."""
     x = np.linspace(0.0, 6.0 * np.pi, dims)
     raw = np.sin(x + seed_phase) + 0.4 * np.cos(2.0 * x - seed_phase)
     return [round(float(v), 6) for v in raw]
@@ -207,17 +222,10 @@ def _make_iris_vector(seed_phase: float, dims: int = 512) -> list[float]:
 def test_iris_biometric_verification_and_duplicate_detection(client):
     vec_voter_1 = _make_iris_vector(0.5)
 
-    # 1. First voter iris check passes
-    v1_res = client.post(
-        "/api/verify-iris",
-        json={"org_code": "OX-DEMO-2026", "iris_vector": vec_voter_1},
-    )
+    v1_res = client.post("/api/verify-iris", json={"iris_vector": vec_voter_1})
     assert v1_res.status_code == 200
-    v1_data = v1_res.get_json()
-    assert v1_data["verified"] is True
-    v1_token = v1_data["token"]
+    v1_token = v1_res.get_json()["token"]
 
-    # 2. First voter submits ballot via POST /api/vote saving iris vector
     vote1 = client.post(
         "/api/vote",
         headers={"Authorization": f"Bearer {v1_token}"},
@@ -226,12 +234,8 @@ def test_iris_biometric_verification_and_duplicate_detection(client):
     assert vote1.status_code == 201
     assert vote1.get_json()["receipt"]["receipt_code"].startswith("OX7-RCPT-")
 
-    # 3. Same voter tries again (even with slight lighting/noise shift >= 0.65 cosine sim) -> BLOCKED
     noisy_same = [round(float(v * 1.15 + 0.05), 6) for v in vec_voter_1]
-    dup_res = client.post(
-        "/api/verify-iris",
-        json={"org_code": "OX-DEMO-2026", "iris_vector": noisy_same},
-    )
+    dup_res = client.post("/api/verify-iris", json={"iris_vector": noisy_same})
     assert dup_res.status_code == 409
     dup_data = dup_res.get_json()
     assert dup_data["duplicate"] is True
@@ -243,12 +247,8 @@ def test_iris_biometric_verification_and_duplicate_detection(client):
         alert = SecurityAlert.query.filter_by(alert_type="IRIS_DUPLICATE_ATTEMPT").first()
         assert alert is not None
 
-    # 4. Different voter (orthogonal pattern) succeeds cleanly
     vec_voter_2 = _make_iris_vector(2.2)
-    v2_res = client.post(
-        "/api/verify-iris",
-        json={"org_code": "OX-DEMO-2026", "iris_vector": vec_voter_2},
-    )
+    v2_res = client.post("/api/verify-iris", json={"iris_vector": vec_voter_2})
     assert v2_res.status_code == 200
     v2_token = v2_res.get_json()["token"]
 
@@ -259,69 +259,215 @@ def test_iris_biometric_verification_and_duplicate_detection(client):
     )
     assert vote2.status_code == 201
 
-    # 5. Org Admin sees saved iris records and deleting Voter 1's lock lets Voter 1 vote again
-    org_token = _login(client, "OX-DEMO-2026", "organization_admin", "OX-ORG-01")
-    list_res = client.get(
-        "/api/iris-records",
-        headers={"Authorization": f"Bearer {org_token}"},
-    )
+    # Admin deletes Voter 1 iris lock -> Voter 1 can verify and vote again
+    admin_token = _admin_login(client)
+    list_res = client.get("/api/iris-records", headers={"Authorization": f"Bearer {admin_token}"})
     assert list_res.status_code == 200
     records = list_res.get_json()["records"]
     assert len(records) == 2
 
-    # Earliest record (#1) belongs to Voter 1
     voter1_record = min(records, key=lambda r: r["id"])
     del_res = client.delete(
         f"/api/iris-records/{voter1_record['id']}",
-        headers={"Authorization": f"Bearer {org_token}"},
+        headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert del_res.status_code == 200
 
-    # After deletion, Voter 1 passes iris verification again
-    retry_res = client.post(
-        "/api/verify-iris",
-        json={"org_code": "OX-DEMO-2026", "iris_vector": vec_voter_1},
-    )
+    retry_res = client.post("/api/verify-iris", json={"iris_vector": vec_voter_1})
     assert retry_res.status_code == 200
     assert retry_res.get_json()["verified"] is True
 
 
-def test_multi_org_registration_and_isolation(client):
-    reg_res = client.post(
-        "/api/organizations/register",
+def test_organizer_register_and_private_workspace_isolation(client):
+    reg_a = client.post(
+        "/api/auth/register",
         json={
-            "name": "PSG Tech Council",
-            "type": "College / University",
-            "org_code": "OX-PSG-26",
-            "admin_name": "PSG Admin",
-            "admin_email": "admin@psg.edu",
-            "password": "Password@123",
+            "username": "nandha",
+            "password": "Password123!",
+            "full_name": "Nandha Election",
+            "email": "nandha@example.com",
         },
     )
-    assert reg_res.status_code == 201
-    admin_uid = reg_res.get_json()["admin_unique_id"]
-    assert admin_uid.startswith("OX-ORG-")
+    assert reg_a.status_code == 201
+    token_a = reg_a.get_json()["token"]
+    org_a = reg_a.get_json()["user"]["organization_id"]
 
-    # Starter election should already exist for newly onboarded organization
-    el_res = client.get("/api/elections/active?org_code=OX-PSG-26")
-    assert el_res.status_code == 200
-    assert el_res.get_json()["org_code"] == "OX-PSG-26"
+    reg_b = client.post(
+        "/api/auth/register",
+        json={
+            "username": "ram_org",
+            "password": "Password123!",
+            "full_name": "Ram Election",
+        },
+    )
+    assert reg_b.status_code == 201
+    token_b = reg_b.get_json()["token"]
+    org_b = reg_b.get_json()["user"]["organization_id"]
+    assert org_a != org_b
 
-    # Separate org admin can log in using their generated OX-ORG-XXX ID
-    new_token = _login(client, "OX-PSG-26", "organization_admin", admin_uid, password="Password@123")
-    assert new_token
+    # Duplicate username blocked
+    dup_reg = client.post(
+        "/api/auth/register",
+        json={"username": "nandha", "password": "Password123!"},
+    )
+    assert dup_reg.status_code == 409
 
-    # Org Admin can add a candidate without party (defaults to Independent) and with photo
-    cand_res = client.post(
+    # Organizer A adds a candidate to their private election
+    add_cand = client.post(
         "/api/candidates",
-        headers={"Authorization": f"Bearer {new_token}"},
+        headers={"Authorization": f"Bearer {token_a}"},
+        json={"id": "NANDHA-1", "name": "Priya K", "department": "CSE"},
+    )
+    assert add_cand.status_code == 201
+
+    # Organizer B sees zero candidates in their own empty workspace
+    active_b = client.get(
+        "/api/elections/active",
+        headers={"Authorization": f"Bearer {token_b}"},
+    )
+    assert active_b.status_code == 200
+    assert active_b.get_json()["candidates"] == []
+
+    # Public elections list contains seeded + registered elections
+    list_res = client.get("/api/elections/list")
+    assert list_res.status_code == 200
+    elections = list_res.get_json()["elections"]
+    active_a = client.get(
+        "/api/elections/active",
+        headers={"Authorization": f"Bearer {token_a}"},
+    )
+    el_a_id = active_a.get_json()["election"]["id"]
+    assert any(e["election_id"] == el_a_id for e in elections)
+
+    # Voter verifies & votes specifically inside Organizer A's election via election_id
+    vec = _make_iris_vector(1.1)
+    iris_ok = client.post(
+        "/api/verify-iris",
+        json={"election_id": el_a_id, "iris_vector": vec},
+    )
+    assert iris_ok.status_code == 200
+    voter_token = iris_ok.get_json()["token"]
+
+    vote_res = client.post(
+        "/api/vote",
+        headers={"Authorization": f"Bearer {voter_token}"},
+        json={"candidate_id": "NANDHA-1", "iris_vector": vec},
+    )
+    assert vote_res.status_code == 201
+
+    # Results scoped by election_id show 1 vote in Organizer A's election and 0 in Organizer B's
+    res_a = client.get(f"/api/results?election_id={el_a_id}")
+    assert res_a.status_code == 200
+    assert res_a.get_json()["total_votes"] == 1
+
+    el_b_id = active_b.get_json()["election"]["id"]
+    res_b = client.get(f"/api/results?election_id={el_b_id}")
+    assert res_b.status_code == 200
+    assert res_b.get_json()["total_votes"] == 0
+
+    # QR code generation works for shareable link
+    qr_res = client.get(f"/api/elections/qr?election_id={el_a_id}")
+    assert qr_res.status_code == 200
+    assert qr_res.get_json()["qr_image"].startswith("data:image/png;base64,")
+
+    # Reset votes clears Organizer A's votes cleanly while keeping candidates
+    reset_res = client.post(
+        "/api/elections/reset-votes",
+        headers={"Authorization": f"Bearer {token_a}"},
+    )
+    assert reset_res.status_code == 200
+    assert reset_res.get_json()["cleared"]["votes"] == 1
+
+    res_a_after = client.get(f"/api/results?election_id={el_a_id}")
+    assert res_a_after.status_code == 200
+    assert res_a_after.get_json()["total_votes"] == 0
+    assert len(res_a_after.get_json()["standings"]) == 1
+
+
+def test_multiple_elections_turnout_expiry_and_change_password(client):
+    reg = client.post(
+        "/api/auth/register",
+        json={"username": "host_multi", "password": "OldPass123!"},
+    )
+    assert reg.status_code == 201
+    tok = reg.get_json()["token"]
+
+    # Create a 2nd election with expected_voters = 20
+    create_res = client.post(
+        "/api/elections/create",
+        headers={"Authorization": f"Bearer {tok}"},
         json={
-            "name": "Priya Nair",
-            "party": "",
-            "photo": "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+            "title": "Sports Secretary 2026",
+            "status": "LIVE",
+            "verification_mode": "IRIS_BIOMETRIC",
+            "expected_voters": 20,
         },
     )
-    assert cand_res.status_code == 201
-    cand = cand_res.get_json()["candidate"]
-    assert cand["party"] == "Independent"
-    assert cand["photo"].startswith("data:image/jpeg;base64,")
+    assert create_res.status_code == 201
+    el2_id = create_res.get_json()["election"]["id"]
+
+    my_res = client.get(
+        "/api/elections/my",
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert my_res.status_code == 200
+    assert len(my_res.get_json()["elections"]) == 2
+
+    # Add candidate to 2nd election & cast 1 vote -> turnout 5.0% + 1 hourly bucket
+    c_res = client.post(
+        "/api/candidates",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"election_id": el2_id, "id": "SPORT-1", "name": "Karthik S"},
+    )
+    assert c_res.status_code == 201
+
+    vec = _make_iris_vector(0.8)
+    v_res = client.post("/api/verify-iris", json={"election_id": el2_id, "iris_vector": vec})
+    assert v_res.status_code == 200
+    v_tok = v_res.get_json()["token"]
+
+    vote_res = client.post(
+        "/api/vote",
+        headers={"Authorization": f"Bearer {v_tok}"},
+        json={"candidate_id": "SPORT-1", "iris_vector": vec},
+    )
+    assert vote_res.status_code == 201
+
+    results_res = client.get(f"/api/results?election_id={el2_id}")
+    assert results_res.status_code == 200
+    r_json = results_res.get_json()
+    assert r_json["expected_voters"] == 20
+    assert r_json["turnout_percent"] == 5.0
+    assert len(r_json["hourly_votes"]) == 1
+
+    # Setting a past end_time auto-closes the election cleanly
+    save_past = client.post(
+        "/api/elections/active",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={
+            "election_id": el2_id,
+            "title": "Sports Secretary 2026",
+            "status": "LIVE",
+            "verification_mode": "IRIS_BIOMETRIC",
+            "end_time": "2020-01-01T00:00:00+00:00",
+        },
+    )
+    assert save_past.status_code == 200
+    assert save_past.get_json()["status"] == "CLOSED"
+
+    blocked_cfg = client.get(f"/api/verification/config?election_id={el2_id}")
+    assert blocked_cfg.status_code == 404
+
+    # Change password works & new password signs in
+    pw_res = client.post(
+        "/api/auth/change-password",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"current_password": "OldPass123!", "new_password": "NewPass456!"},
+    )
+    assert pw_res.status_code == 200
+
+    relogin = client.post(
+        "/api/auth/login",
+        json={"username": "host_multi", "password": "NewPass456!"},
+    )
+    assert relogin.status_code == 200

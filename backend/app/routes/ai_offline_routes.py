@@ -22,7 +22,7 @@ ai_offline_bp = Blueprint("ai_offline", __name__, url_prefix="/api")
 
 # ---------------- AI ANOMALY ALERTS ----------------
 @ai_offline_bp.get("/ai/alerts")
-@require_roles("independent_auditor", "senior_admin", "super_admin", "organization_admin")
+@require_roles("admin")
 def list_security_alerts():
     org_id = resolve_isolated_org_id()
     query = SecurityAlert.query
@@ -47,7 +47,7 @@ def list_security_alerts():
 
 
 @ai_offline_bp.post("/ai/scan")
-@require_roles("independent_auditor", "senior_admin", "super_admin", "organization_admin")
+@require_roles("admin")
 def run_ai_scan():
     org_id = resolve_isolated_org_id()
     if not org_id:
@@ -60,7 +60,7 @@ def run_ai_scan():
 
 
 @ai_offline_bp.patch("/ai/alerts/<int:alert_id>/resolve")
-@require_roles("independent_auditor", "senior_admin", "super_admin")
+@require_roles("admin")
 def resolve_security_alert(alert_id):
     org_id = resolve_isolated_org_id()
     query = SecurityAlert.query.filter_by(id=alert_id)
@@ -78,7 +78,7 @@ def resolve_security_alert(alert_id):
 
 # ---------------- CONTROLLED OFFLINE SYNC ----------------
 @ai_offline_bp.get("/offline/logs")
-@require_roles("organization_admin", "election_officer", "independent_auditor", "super_admin")
+@require_roles("admin")
 def list_offline_logs():
     org_id = resolve_isolated_org_id()
     query = OfflineSyncLog.query
@@ -103,7 +103,7 @@ def list_offline_logs():
 
 
 @ai_offline_bp.post("/offline/sync")
-@require_roles("organization_admin", "election_officer", "super_admin")
+@require_roles("admin")
 def sync_offline_packets():
     """
     Reconcile controlled offline booth ballot packets with conflict checks:

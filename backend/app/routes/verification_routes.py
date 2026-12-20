@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import create_access_token
 from app.extensions import db
 from app.models import AuditLog, Election, ElectionVoter, Organization, SecurityAlert, Voter
+from app.models.core_models import sync_election_status, to_utc_iso
 from app.security.rbac import record_audit
 from app.verification.iris_service import find_duplicate_iris, normalize_iris_vector
 from app.verification.otp_service import create_and_send_email_otp, verify_email_otp
@@ -23,20 +24,35 @@ def _normalize_active_mode(mode: str) -> str:
     return "EMAIL_OTP"
 
 
-def _get_live_org_election(org_code: str):
-    """Fetch active organization and its current LIVE election."""
-    code = (org_code or "OX-DEMO-2026").strip().upper()
-    org = Organization.query.filter_by(code=code, status="ACTIVE").first()
-    if not org:
-        return None, None, (jsonify({"error": f"Active organization '{code}' not found."}), 404)
+def _get_live_org_election(org_code: str = None, election_id=None):
+    """Fetch target LIVE election by explicit election_id, org_code, or primary org."""
+    if election_id:
+        election = db.session.get(Election, int(election_id))
+        if not election:
+            return None, None, (jsonify({"error": "Selected election not found."}), 404)
+        org = db.session.get(Organization, election.organization_id)
+        if not org or org.status != "ACTIVE":
+            return org, None, (jsonify({"error": "Election host is inactive."}), 404)
+        if election.status != "LIVE" or sync_election_status(election):
+            return org, None, (jsonify({"error": f"Election '{election.title}' is not currently LIVE."}), 404)
+        return org, election, None
 
-    election = (
+    org = None
+    if org_code:
+        org = Organization.query.filter_by(code=org_code.strip().upper(), status="ACTIVE").first()
+    if not org:
+        org = Organization.query.filter_by(status="ACTIVE").order_by(Organization.id.asc()).first()
+    if not org:
+        return None, None, (jsonify({"error": "Active election system not found."}), 404)
+
+    candidates = (
         Election.query.filter_by(organization_id=org.id, status="LIVE")
         .order_by(Election.id.desc())
-        .first()
+        .all()
     )
+    election = next((e for e in candidates if not sync_election_status(e)), None)
     if not election:
-        return org, None, (jsonify({"error": "No LIVE election is currently open for this organization."}), 404)
+        return org, None, (jsonify({"error": "No LIVE election is currently open."}), 404)
 
     return org, election, None
 
@@ -101,10 +117,12 @@ def _issue_email_voter_session(org: Organization, election: Election, voter: Vot
     }), 200
 
 
+@verification_bp.get("/verification/config")
 @verification_bp.get("/verification/config/<org_code>")
-def get_verification_config(org_code):
-    """Return active election verification mode chosen by Organization Admin."""
-    org, election, err = _get_live_org_election(org_code)
+def get_verification_config(org_code=None):
+    """Return active election verification mode chosen by Organizer/Admin."""
+    el_id = request.args.get("election_id", type=int)
+    org, election, err = _get_live_org_election(org_code, election_id=el_id)
     if err:
         return err
     return jsonify({
@@ -113,6 +131,7 @@ def get_verification_config(org_code):
         "election_id": election.id,
         "election_title": election.title,
         "verification_mode": _normalize_active_mode(election.verification_mode),
+        "end_time": to_utc_iso(election.end_time),
         "available_modes": ACTIVE_VERIFICATION_MODES,
     }), 200
 
@@ -121,13 +140,14 @@ def get_verification_config(org_code):
 @verification_bp.post("/verification/send-otp")
 def send_email_otp_route():
     data = request.get_json(silent=True) or {}
-    org_code = data.get("org_code") or "OX-DEMO-2026"
+    org_code = data.get("org_code") or ""
+    el_id = data.get("election_id")
     email = (data.get("email") or "").strip().lower()
 
     if not email or "@" not in email:
         return jsonify({"error": "Valid email address is required."}), 400
 
-    org, election, err = _get_live_org_election(org_code)
+    org, election, err = _get_live_org_election(org_code, election_id=el_id)
     if err:
         return err
 
@@ -138,14 +158,15 @@ def send_email_otp_route():
 @verification_bp.post("/verification/verify-otp")
 def verify_email_otp_route():
     data = request.get_json(silent=True) or {}
-    org_code = data.get("org_code") or "OX-DEMO-2026"
+    org_code = data.get("org_code") or ""
+    el_id = data.get("election_id")
     email = (data.get("email") or "").strip().lower()
     otp = (data.get("otp") or "").strip()
 
     if not email or not otp:
         return jsonify({"error": "Email and 6-digit OTP are required."}), 400
 
-    org, election, err = _get_live_org_election(org_code)
+    org, election, err = _get_live_org_election(org_code, election_id=el_id)
     if err:
         return err
 
@@ -166,9 +187,10 @@ def verify_iris_route():
     Blocks duplicates with timestamp & logs the attempt.
     """
     data = request.get_json(silent=True) or {}
-    org_code = data.get("org_code") or "OX-DEMO-2026"
+    org_code = data.get("org_code") or ""
+    el_id = data.get("election_id")
 
-    org, election, err = _get_live_org_election(org_code)
+    org, election, err = _get_live_org_election(org_code, election_id=el_id)
     if err:
         return err
 

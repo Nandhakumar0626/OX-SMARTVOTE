@@ -8,10 +8,16 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="../../css/style.css" />
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff; }
+    }
+  </style>
 </head>
 <body>
 
-  <nav class="navbar navbar-expand-lg ox-navbar sticky-top">
+  <nav class="navbar navbar-expand-lg ox-navbar sticky-top no-print">
     <div class="container">
       <a class="ox-brand" href="../../index.html">
         <span class="ox-brand-badge">OX7</span>
@@ -25,7 +31,7 @@
           <li class="nav-item"><a class="nav-link ox-nav-link" href="../../dashboards/voter.html">Ballot Booth</a></li>
           <li class="nav-item"><a class="nav-link ox-nav-link" href="../receipts/receipt.html">QR Receipt</a></li>
           <li class="nav-item"><a class="nav-link ox-nav-link active" href="results.html">Live Results</a></li>
-          <li class="nav-item"><a class="btn btn-ox-outline btn-sm px-3" href="../../login.html">Admin Login</a></li>
+          <li class="nav-item"><a class="btn btn-ox-outline btn-sm px-3" href="../../login.html">User Login</a></li>
         </ul>
       </div>
     </div>
@@ -36,38 +42,51 @@
 
       <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
         <div>
-          <span class="ox-pill mb-2"><i class="bi bi-graph-up-arrow"></i> Real-Time SQLite Tally</span>
+          <span class="ox-pill mb-2"><i class="bi bi-graph-up-arrow"></i> Live Vote Count</span>
           <h2 class="fw-bold mb-1" id="electionTitleHeading">Student Council General Election 2026</h2>
-          <p class="text-muted small mb-0">Decrypted in aggregate from anonymous encrypted ballots.</p>
+          <p class="text-muted small mb-0">Live tally calculated from encrypted votes.</p>
         </div>
-        <div class="d-flex gap-2">
-          <input type="text" class="form-control form-control-sm" id="resultsOrgInput" value="OX-DEMO-2026" style="width: 150px;" />
+        <div class="d-flex flex-wrap align-items-center gap-2 no-print">
+          <select class="form-select form-select-sm" id="resultsElectionSelect" style="min-width: 220px;">
+            <option value="">Loading elections...</option>
+          </select>
+          <div class="form-check form-switch mb-0 me-1">
+            <input class="form-check-input" type="checkbox" id="autoRefreshSwitch" />
+            <label class="form-check-label small" for="autoRefreshSwitch">Auto (5s)</label>
+          </div>
           <button type="button" class="btn btn-ox-outline btn-sm" id="refreshResultsBtn">
             <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+          </button>
+          <button type="button" class="btn btn-outline-success btn-sm" id="downloadCsvBtn">
+            <i class="bi bi-download me-1"></i>CSV
+          </button>
+          <button type="button" class="btn btn-ox-primary btn-sm" onclick="window.print()">
+            <i class="bi bi-printer me-1"></i>PDF
           </button>
         </div>
       </div>
 
       <div id="resultsAlert"></div>
+      <div id="winnerBanner" class="alert d-none mb-4"></div>
 
       <div class="row g-3 mb-4">
         <div class="col-6 col-lg-3">
           <div class="ox-card p-3 h-100">
-            <div class="small text-muted">Total Ballots Cast</div>
+            <div class="small text-muted">Total Votes Cast</div>
             <div class="fs-3 fw-bold text-primary" id="totalVotesStat">0</div>
-            <small class="text-success"><i class="bi bi-shield-check me-1"></i>Fernet encrypted</small>
+            <small class="text-success"><i class="bi bi-shield-check me-1"></i>Encrypted votes</small>
           </div>
         </div>
         <div class="col-6 col-lg-3">
           <div class="ox-card p-3 h-100">
             <div class="small text-muted">Candidates</div>
             <div class="fs-3 fw-bold text-dark" id="totalCandidatesStat">0</div>
-            <small class="text-muted">Approved nominees</small>
+            <small class="text-muted">In this election</small>
           </div>
         </div>
         <div class="col-6 col-lg-3">
           <div class="ox-card p-3 h-100">
-            <div class="small text-muted">Current Leader</div>
+            <div class="small text-muted">Leading / Winner</div>
             <div class="fs-5 fw-bold text-success text-truncate" id="leaderNameStat">--</div>
             <small class="text-muted" id="leaderVotesStat">0 votes</small>
           </div>
@@ -76,8 +95,19 @@
           <div class="ox-card p-3 h-100">
             <div class="small text-muted">Election Status</div>
             <div class="fs-5 fw-bold text-info" id="electionStatusStat">--</div>
-            <small class="text-muted">SQLite live</small>
+            <small class="text-muted" id="electionCountdownText">Live database</small>
           </div>
+        </div>
+      </div>
+
+      <!-- Voter Turnout Bar (visible when Expected Voters is configured) -->
+      <div id="turnoutCard" class="ox-card p-3 mb-4 d-none">
+        <div class="d-flex justify-content-between align-items-center small mb-1">
+          <span class="fw-semibold"><i class="bi bi-people-fill text-primary me-1"></i>Voter Turnout</span>
+          <span class="fw-bold text-primary" id="turnoutLabelText">0 / 0 (0%)</span>
+        </div>
+        <div class="progress" style="height: 10px;">
+          <div class="progress-bar bg-success" id="turnoutProgressBar" style="width: 0%;"></div>
         </div>
       </div>
 
@@ -100,7 +130,7 @@
         </div>
       </div>
 
-      <div class="ox-card p-4">
+      <div class="ox-card p-4 mb-4">
         <h5 class="fw-bold mb-3">Candidate Standings</h5>
         <div class="table-responsive">
           <table class="table align-middle mb-0">
@@ -115,6 +145,14 @@
             </thead>
             <tbody id="standingsTableBody"></tbody>
           </table>
+        </div>
+      </div>
+
+      <div class="ox-card p-4">
+        <h5 class="fw-bold mb-1">Voting Activity by Hour</h5>
+        <p class="small text-muted mb-3">Shows when votes were recorded during the election.</p>
+        <div style="position: relative; min-height: 200px;">
+          <canvas id="hourlyVotesChart"></canvas>
         </div>
       </div>
 
@@ -139,6 +177,34 @@
     document.addEventListener("DOMContentLoaded", async () => {
       let barChart = null;
       let doughnutChart = null;
+      let hourlyChart = null;
+      let latestResultData = null;
+      let autoRefreshTimer = null;
+      let countdownTimer = null;
+      let activeEndTimeIso = null;
+      const resultsElectionSelect = document.getElementById("resultsElectionSelect");
+      const autoRefreshSwitch = document.getElementById("autoRefreshSwitch");
+      const winnerBanner = document.getElementById("winnerBanner");
+      const urlParams = new URLSearchParams(window.location.search);
+      let selectedElectionId = urlParams.get("election_id") || "";
+
+      function updateCountdownLabel() {
+        const el = document.getElementById("electionCountdownText");
+        if (!activeEndTimeIso) {
+          el.textContent = "Live database";
+          return;
+        }
+        const diffMs = new Date(activeEndTimeIso).getTime() - Date.now();
+        if (diffMs <= 0) {
+          el.textContent = "Voting time ended";
+          return;
+        }
+        const mins = Math.floor(diffMs / 60000);
+        const hrs = Math.floor(mins / 60);
+        const remMins = mins % 60;
+        const secs = Math.floor((diffMs % 60000) / 1000);
+        el.textContent = hrs > 0 ? `Ends in ${hrs}h ${remMins}m ${secs}s` : `Ends in ${remMins}m ${secs}s`;
+      }
 
       function escapeHtml(text) {
         const div = document.createElement("div");
@@ -146,20 +212,87 @@
         return div.innerHTML;
       }
 
-      async function loadResults() {
-        const orgCode = document.getElementById("resultsOrgInput").value.trim().toUpperCase() || "OX-DEMO-2026";
+      async function populateResultsElections() {
         try {
-          const data = await apiRequest(`/results/${encodeURIComponent(orgCode)}`);
+          const listData = await apiRequest("/elections/list");
+          const elections = listData.elections || [];
+          resultsElectionSelect.innerHTML = "";
+          if (elections.length === 0) {
+            const opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = "No elections available";
+            resultsElectionSelect.appendChild(opt);
+            return;
+          }
+          elections.forEach((item) => {
+            const opt = document.createElement("option");
+            opt.value = String(item.election_id);
+            opt.textContent = `${item.title} (${item.status})`;
+            resultsElectionSelect.appendChild(opt);
+          });
+          if (selectedElectionId && elections.some((x) => String(x.election_id) === String(selectedElectionId))) {
+            resultsElectionSelect.value = String(selectedElectionId);
+          } else {
+            selectedElectionId = String(elections[0].election_id);
+            resultsElectionSelect.value = selectedElectionId;
+          }
+        } catch (err) {
+          // Fallback to /results default
+        }
+      }
+
+      async function loadResults() {
+        try {
+          const qs = selectedElectionId ? `?election_id=${encodeURIComponent(selectedElectionId)}` : "";
+          const data = await apiRequest(`/results${qs}`);
+          latestResultData = data;
           const rows = data.standings || [];
           const totalVotes = data.total_votes || 0;
+          const topVotes = rows.length > 0 ? (rows[0].votes || 0) : 0;
+          const tiedLeaders = topVotes > 0 ? rows.filter((r) => r.votes === topVotes) : [];
+          const isTie = tiedLeaders.length > 1;
           const leader = rows[0] || { name: "--", votes: 0 };
 
           document.getElementById("electionTitleHeading").textContent = data.election_title;
           document.getElementById("totalVotesStat").textContent = totalVotes;
           document.getElementById("totalCandidatesStat").textContent = rows.length;
-          document.getElementById("leaderNameStat").textContent = leader.votes > 0 ? leader.name : "No votes yet";
-          document.getElementById("leaderVotesStat").textContent = `${leader.votes} votes`;
           document.getElementById("electionStatusStat").textContent = data.election_status;
+          activeEndTimeIso = data.end_time || null;
+          updateCountdownLabel();
+          clearInterval(countdownTimer);
+          if (activeEndTimeIso) {
+            countdownTimer = setInterval(updateCountdownLabel, 1000);
+          }
+
+          const turnoutCard = document.getElementById("turnoutCard");
+          if (data.expected_voters && data.expected_voters > 0) {
+            const pctTurnout = Math.min(100, data.turnout_percent || 0);
+            turnoutCard.classList.remove("d-none");
+            document.getElementById("turnoutLabelText").textContent = `${totalVotes} / ${data.expected_voters} (${data.turnout_percent ?? 0}%)`;
+            document.getElementById("turnoutProgressBar").style.width = `${pctTurnout}%`;
+          } else {
+            turnoutCard.classList.add("d-none");
+          }
+
+          if (topVotes === 0) {
+            document.getElementById("leaderNameStat").textContent = "No votes yet";
+            document.getElementById("leaderVotesStat").textContent = "0 votes";
+          } else if (isTie) {
+            document.getElementById("leaderNameStat").textContent = `Tie (${tiedLeaders.length})`;
+            document.getElementById("leaderVotesStat").textContent = `${topVotes} votes each`;
+          } else {
+            document.getElementById("leaderNameStat").textContent = leader.name;
+            document.getElementById("leaderVotesStat").textContent = `${leader.votes} votes`;
+          }
+
+          winnerBanner.classList.add("d-none");
+          if (topVotes > 0 && isTie) {
+            winnerBanner.className = "alert alert-warning mb-4";
+            winnerBanner.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-2"></i><strong>Current Tie:</strong> ${tiedLeaders.map((t) => escapeHtml(t.name)).join(" &amp; ")} are tied with <strong>${topVotes}</strong> vote(s) each.`;
+          } else if (data.election_status === "CLOSED" && topVotes > 0) {
+            winnerBanner.className = "alert alert-success mb-4";
+            winnerBanner.innerHTML = `<i class="bi bi-trophy-fill me-2"></i><strong>Winner Declared:</strong> ${escapeHtml(leader.name)} (${escapeHtml(leader.party || "Independent")}) with <strong>${leader.votes}</strong> vote(s)!`;
+          }
 
           const tbody = document.getElementById("standingsTableBody");
           tbody.innerHTML = "";
@@ -169,8 +302,14 @@
             const avatar = r.photo
               ? `<img src="${escapeHtml(r.photo)}" alt="" class="rounded-circle border object-fit-cover me-2" style="width: 34px; height: 34px; flex-shrink: 0;" />`
               : ``;
+            let rankBadge = `<span class="badge bg-light text-dark border">#${idx + 1}</span>`;
+            if (r.votes > 0 && r.votes === topVotes && isTie) {
+              rankBadge = `<span class="badge text-bg-warning">TIE</span>`;
+            } else if (idx === 0 && r.votes > 0) {
+              rankBadge = `<span class="badge text-bg-success">#1</span>`;
+            }
             tr.innerHTML = `
-              <td><span class="badge ${idx === 0 && r.votes > 0 ? "text-bg-success" : "bg-light text-dark border"}">#${idx + 1}</span></td>
+              <td>${rankBadge}</td>
               <td class="fw-semibold"><div class="d-flex align-items-center">${avatar}<div>${escapeHtml(r.name)}<div class="small text-muted">${escapeHtml(r.id)}</div></div></div></td>
               <td class="small text-muted">${escapeHtml(r.party || "Independent")}</td>
               <td class="fw-bold">${r.votes}</td>
@@ -190,6 +329,7 @@
 
           if (barChart) barChart.destroy();
           if (doughnutChart) doughnutChart.destroy();
+          if (hourlyChart) hourlyChart.destroy();
 
           barChart = new Chart(document.getElementById("votesBarChart"), {
             type: "bar",
@@ -202,12 +342,74 @@
             data: { labels, datasets: [{ data: counts, backgroundColor: palette.slice(0, labels.length), borderWidth: 2 }] },
             options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
           });
+
+          const hourly = data.hourly_votes || [];
+          const hourLabels = hourly.length
+            ? hourly.map((h) => new Date(h.hour).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))
+            : ["No votes yet"];
+          const hourCounts = hourly.length ? hourly.map((h) => h.count) : [0];
+          hourlyChart = new Chart(document.getElementById("hourlyVotesChart"), {
+            type: "line",
+            data: {
+              labels: hourLabels,
+              datasets: [{ label: "Votes per Hour", data: hourCounts, borderColor: "#1d4ed8", backgroundColor: "rgba(29, 78, 216, 0.12)", fill: true, tension: 0.3 }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+          });
         } catch (err) {
           showAlert("resultsAlert", `Unable to load results (${err.message}).`, "danger");
         }
       }
 
-      document.getElementById("refreshResultsBtn").addEventListener("click", loadResults);
+      resultsElectionSelect.addEventListener("change", () => {
+        selectedElectionId = resultsElectionSelect.value;
+        loadResults();
+      });
+
+      document.getElementById("downloadCsvBtn").addEventListener("click", () => {
+        if (!latestResultData) return;
+        const rows = latestResultData.standings || [];
+        const total = latestResultData.total_votes || 0;
+        const lines = [
+          ["Election", latestResultData.election_title || ""].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","),
+          ["Status", latestResultData.election_status || ""].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","),
+          ["Total Votes", total].join(","),
+          "",
+          "Rank,Candidate ID,Candidate Name,Party,Votes,Share %"
+        ];
+        rows.forEach((r, i) => {
+          const pct = total > 0 ? ((r.votes / total) * 100).toFixed(1) : "0.0";
+          lines.push([
+            i + 1,
+            `"${String(r.id || "").replace(/"/g, '""')}"`,
+            `"${String(r.name || "").replace(/"/g, '""')}"`,
+            `"${String(r.party || "Independent").replace(/"/g, '""')}"`,
+            r.votes || 0,
+            `${pct}%`
+          ].join(","));
+        });
+        const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "election-results.csv";
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      autoRefreshSwitch.addEventListener("change", () => {
+        clearInterval(autoRefreshTimer);
+        if (autoRefreshSwitch.checked) {
+          autoRefreshTimer = setInterval(loadResults, 5000);
+        }
+      });
+
+      document.getElementById("refreshResultsBtn").addEventListener("click", async () => {
+        await populateResultsElections();
+        await loadResults();
+      });
+
+      await populateResultsElections();
       await loadResults();
     });
   </script>

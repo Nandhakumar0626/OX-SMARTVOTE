@@ -16,13 +16,10 @@ const OX_CONFIG = {
  * Role to Dashboard mapping (based on Master Folder Structure)
  */
 const OX_ROLE_ROUTES = {
-  super_admin: "dashboards/super-admin.html",
+  admin: "dashboards/organization-admin.html",
   organization_admin: "dashboards/organization-admin.html",
-  senior_admin: "dashboards/organization-admin.html",
-  election_officer: "dashboards/organization-admin.html",
-  candidate: "dashboards/candidate.html",
-  voter: "dashboards/voter.html",
-  independent_auditor: "dashboards/auditor.html"
+  super_admin: "dashboards/organization-admin.html",
+  voter: "dashboards/voter.html"
 };
 
 /**

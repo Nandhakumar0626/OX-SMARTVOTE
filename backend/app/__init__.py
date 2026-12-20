@@ -34,6 +34,11 @@ def create_app(config_class=Config):
             if "photo_data" not in cand_cols:
                 db.session.execute(text("ALTER TABLE candidates ADD COLUMN photo_data TEXT"))
                 db.session.commit()
+        if insp.has_table("elections"):
+            el_cols = {c["name"] for c in insp.get_columns("elections")}
+            if "expected_voters" not in el_cols:
+                db.session.execute(text("ALTER TABLE elections ADD COLUMN expected_voters INTEGER"))
+                db.session.commit()
         if not flask_app.config.get("TESTING"):
             seed_defaults()
 
@@ -66,13 +71,10 @@ def create_app(config_class=Config):
         return send_from_directory(FRONTEND_DIR, "index.html")
 
     @flask_app.get("/login")
+    @flask_app.get("/register")
     @flask_app.get("/admin")
     def serve_login_alias():
         return send_from_directory(FRONTEND_DIR, "login.html")
-
-    @flask_app.get("/register")
-    def serve_register_alias():
-        return send_from_directory(FRONTEND_DIR, "register.html")
 
     @flask_app.get("/vote")
     def serve_vote_alias():
