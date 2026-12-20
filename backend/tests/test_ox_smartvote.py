@@ -511,3 +511,37 @@ def test_secondary_face_verification_and_duplicate_detection(client):
     assert recs.status_code == 200
     types = {r["biometric_type"] for r in recs.get_json()["records"]}
     assert types == {"IRIS", "FACE"}
+
+    # Cannot delete candidate who already has votes (Hole #2 guard)
+    del_voted = client.delete(
+        "/api/candidates/CAND-101",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+    )
+    assert del_voted.status_code == 409
+
+    # Candidate with 0 votes can still be deleted cleanly
+    del_unvoted = client.delete(
+        "/api/candidates/CAND-103",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+    )
+    assert del_unvoted.status_code == 200
+
+    # Reusing a candidate code in a 2nd election links it cleanly to that election
+    el2_res = client.post(
+        "/api/elections/create",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+        json={"title": "Second Poll 2026", "status": "LIVE", "verification_mode": "EMAIL_OTP"},
+    )
+    assert el2_res.status_code == 201
+    el2_id = el2_res.get_json()["election"]["id"]
+
+    reuse_res = client.post(
+        "/api/candidates",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+        json={"election_id": el2_id, "id": "CAND-101", "name": "Aarav Kumar"},
+    )
+    assert reuse_res.status_code == 201
+
+    el2_cands = client.get(f"/api/candidates?election_id={el2_id}")
+    assert el2_cands.status_code == 200
+    assert [c["id"] for c in el2_cands.get_json()["candidates"]] == ["CAND-101"]

@@ -277,8 +277,8 @@
               <div class="ox-card p-4 h-100">
                 <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
                   <div>
-                    <h5 class="fw-bold mb-0"><i class="bi bi-eye text-primary me-2"></i>Iris Biometric Vote Locks</h5>
-                    <small class="text-muted">Saved iris vectors blocking duplicate voting — delete a lock to allow re-voting</small>
+                    <h5 class="fw-bold mb-0"><i class="bi bi-eye text-primary me-2"></i>Biometric Vote Locks (Iris &amp; Face)</h5>
+                    <small class="text-muted">Saved iris &amp; face vectors blocking duplicate voting — delete a lock to allow re-voting</small>
                   </div>
                   <div class="d-flex gap-2">
                     <button type="button" class="btn btn-outline-secondary btn-sm" id="refreshIrisBtn">
@@ -789,7 +789,8 @@
 
         if (hasJwt) {
           try {
-            const logsRes = await apiRequest("/offline/logs");
+            const logsQs = activeElectionId ? `?election_id=${encodeURIComponent(activeElectionId)}` : "";
+            const logsRes = await apiRequest(`/offline/logs${logsQs}`);
             renderOfflineLogs(logsRes.logs || []);
           } catch (err) {}
           await loadIrisRecords();
@@ -844,7 +845,8 @@
         document.querySelectorAll(".delete-cand-btn").forEach((btn) => {
           btn.addEventListener("click", async () => {
             try {
-              await apiRequest(`/candidates/${encodeURIComponent(btn.dataset.id)}`, { method: "DELETE" });
+              const delQs = activeElectionId ? `?election_id=${encodeURIComponent(activeElectionId)}` : "";
+              await apiRequest(`/candidates/${encodeURIComponent(btn.dataset.id)}${delQs}`, { method: "DELETE" });
               showAlert("adminAlert", `Candidate ${btn.dataset.id} deleted.`, "info");
               await loadDashboardData();
             } catch (err) {
@@ -857,11 +859,12 @@
       async function loadIrisRecords() {
         const tbody = document.getElementById("irisRecordsTable");
         if (!hasJwt) {
-          tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted small py-3">Sign in as Admin to view &amp; manage iris locks.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted small py-3">Sign in on User Login to view &amp; manage biometric locks.</td></tr>`;
           return;
         }
         try {
-          const res = await apiRequest("/iris-records");
+          const qs = activeElectionId ? `?election_id=${encodeURIComponent(activeElectionId)}` : "";
+          const res = await apiRequest(`/iris-records${qs}`);
           renderIrisRecords(res.records || []);
         } catch (err) {
           showAlert("irisRecordsAlert", err.message, "warning");
@@ -872,15 +875,19 @@
         const tbody = document.getElementById("irisRecordsTable");
         tbody.innerHTML = "";
         if (records.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted small py-3">No saved iris locks yet.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted small py-3">No saved biometric locks yet.</td></tr>`;
           return;
         }
         records.forEach((r) => {
           const tr = document.createElement("tr");
           const votedText = r.voted_at ? new Date(r.voted_at).toLocaleString() : "--";
+          const bType = (r.biometric_type || "IRIS").toUpperCase();
+          const typeBadge = bType === "FACE"
+            ? `<span class="badge text-bg-primary me-1">FACE</span>`
+            : `<span class="badge text-bg-info me-1">IRIS</span>`;
           tr.innerHTML = `
             <td class="small fw-bold">#${r.id}</td>
-            <td><span class="badge bg-light text-dark border font-monospace">${escapeHtml(r.tag)}</span></td>
+            <td>${typeBadge}<span class="badge bg-light text-dark border font-monospace">${escapeHtml(r.tag)}</span></td>
             <td class="small text-muted">${r.vector_dims}-dim</td>
             <td class="small">${escapeHtml(votedText)}</td>
             <td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger delete-iris-btn" data-id="${r.id}"><i class="bi bi-trash me-1"></i>Delete</button></td>
@@ -1101,6 +1108,7 @@
             method: "POST",
             body: JSON.stringify({
               organization_id: activeOrgId,
+              election_id: activeElectionId,
               booth_name: "Auditorium Offline Booth",
               packets: [{ voter_identifier: randomId, candidate_code: firstCand }]
             })
@@ -1119,7 +1127,8 @@
           return;
         }
         try {
-          const res = await apiRequest("/iris-records", { method: "DELETE" });
+          const delQs = activeElectionId ? `?election_id=${encodeURIComponent(activeElectionId)}` : "";
+          const res = await apiRequest(`/iris-records${delQs}`, { method: "DELETE" });
           showAlert("irisRecordsAlert", res.message, "info");
           await loadIrisRecords();
         } catch (err) {
@@ -1135,7 +1144,10 @@
 
       document.getElementById("runAiScanBtn").addEventListener("click", async () => {
         try {
-          const res = await apiRequest("/ai/scan", { method: "POST" });
+          const res = await apiRequest("/ai/scan", {
+            method: "POST",
+            body: JSON.stringify({ election_id: activeElectionId })
+          });
           aiAlerts = res.alerts || [];
           renderAlerts();
           showAlert("auditorAlert", `AI Scan completed (${aiAlerts.length} total alerts).`, "info");

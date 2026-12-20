@@ -19,6 +19,7 @@ from app.models import (
     VoterIrisRecord,
 )
 from app.models.core_models import sync_election_status, to_utc_iso
+from app.security.crypto_service import decrypt_ballot
 from app.security.rbac import record_audit, require_roles, resolve_isolated_org_id
 
 management_bp = Blueprint("management", __name__, url_prefix="/api")
@@ -308,10 +309,15 @@ def update_election_status(election_id):
 @management_bp.get("/candidates")
 def list_candidates():
     el_id = request.args.get("election_id", type=int)
-    org, _ = _resolve_election_context(election_id=el_id, org_code=request.args.get("org_code"))
+    org, election = _resolve_election_context(election_id=el_id, org_code=request.args.get("org_code"))
     if not org:
         return jsonify({"error": "System organization not found."}), 404
-    cands = Candidate.query.filter_by(organization_id=org.id).order_by(Candidate.id.asc()).all()
+    if election:
+        links = ElectionCandidate.query.filter_by(election_id=election.id).all()
+        cand_ids = [link.candidate_id for link in links]
+        cands = Candidate.query.filter(Candidate.id.in_(cand_ids)).order_by(Candidate.id.asc()).all() if cand_ids else []
+    else:
+        cands = Candidate.query.filter_by(organization_id=org.id).order_by(Candidate.id.asc()).all()
     return jsonify({"candidates": [_serialize_candidate(c) for c in cands]}), 200
 
 
@@ -374,14 +380,15 @@ def upsert_candidate():
                 compare_json=json.dumps(compare),
             )
         )
-        election_id = data.get("election_id")
-        target_el = (
-            Election.query.filter_by(id=int(election_id), organization_id=org_id).first()
-            if election_id
-            else Election.query.filter_by(organization_id=org_id).order_by(Election.id.desc()).first()
-        )
-        if target_el:
-            db.session.add(ElectionCandidate(election_id=target_el.id, candidate_id=cand.id))
+
+    election_id = data.get("election_id")
+    target_el = (
+        Election.query.filter_by(id=int(election_id), organization_id=org_id).first()
+        if election_id
+        else Election.query.filter_by(organization_id=org_id).order_by(Election.id.desc()).first()
+    )
+    if target_el and not ElectionCandidate.query.filter_by(election_id=target_el.id, candidate_id=cand.id).first():
+        db.session.add(ElectionCandidate(election_id=target_el.id, candidate_id=cand.id))
 
     record_audit("CANDIDATE_SAVED", f"Saved candidate {code} ({name})", org_id)
     db.session.commit()
@@ -392,12 +399,35 @@ def upsert_candidate():
 @require_roles("admin")
 def delete_candidate(candidate_code):
     org_id = resolve_isolated_org_id()
+    el_id = request.args.get("election_id", type=int)
     cand = Candidate.query.filter_by(organization_id=org_id, candidate_code=candidate_code.upper()).first()
     if not cand:
         return jsonify({"error": "Candidate not found."}), 404
 
-    ElectionCandidate.query.filter_by(candidate_id=cand.id).delete()
-    db.session.delete(cand)
+    links = (
+        ElectionCandidate.query.filter_by(election_id=el_id, candidate_id=cand.id).all()
+        if el_id
+        else ElectionCandidate.query.filter_by(candidate_id=cand.id).all()
+    )
+    for link in links:
+        votes = Vote.query.filter_by(election_id=link.election_id).all()
+        for v in votes:
+            try:
+                if decrypt_ballot(v.encrypted_ballot).get("candidate_code") == cand.candidate_code:
+                    return jsonify({
+                        "error": f"Cannot delete {cand.candidate_code}: votes already recorded. Clear Test Votes first if restarting."
+                    }), 409
+            except Exception:
+                pass
+
+    if el_id:
+        ElectionCandidate.query.filter_by(election_id=el_id, candidate_id=cand.id).delete()
+        if not ElectionCandidate.query.filter_by(candidate_id=cand.id).first():
+            db.session.delete(cand)
+    else:
+        ElectionCandidate.query.filter_by(candidate_id=cand.id).delete()
+        db.session.delete(cand)
+
     record_audit("CANDIDATE_DELETED", f"Deleted candidate {candidate_code.upper()}", org_id)
     db.session.commit()
     return jsonify({"message": f"Candidate {candidate_code.upper()} deleted."}), 200
@@ -434,16 +464,16 @@ def update_manifesto(candidate_code):
 @management_bp.get("/iris-records")
 @require_roles("admin")
 def list_iris_records():
-    """List saved iris vote locks for the organizer's election workspace."""
+    """List saved biometric (IRIS & FACE) vote locks for the organizer's election."""
     org_id = resolve_isolated_org_id(request.args.get("organization_id", type=int))
+    el_id = request.args.get("election_id", type=int)
     if not org_id:
         return jsonify({"error": "System scope required."}), 400
 
-    records = (
-        VoterIrisRecord.query.filter_by(organization_id=org_id)
-        .order_by(VoterIrisRecord.id.desc())
-        .all()
-    )
+    query = VoterIrisRecord.query.filter_by(organization_id=org_id)
+    if el_id:
+        query = query.filter_by(election_id=el_id)
+    records = query.order_by(VoterIrisRecord.id.desc()).all()
 
     items = []
     for r in records:
@@ -486,15 +516,19 @@ def delete_iris_record(record_id):
 @management_bp.delete("/iris-records")
 @require_roles("admin")
 def clear_iris_records():
-    """Clear all saved iris vote locks for the organizer's election workspace."""
+    """Clear all saved biometric locks for the organizer's selected election or workspace."""
     org_id = resolve_isolated_org_id(request.args.get("organization_id", type=int))
+    el_id = request.args.get("election_id", type=int)
     if not org_id:
         return jsonify({"error": "System scope required."}), 400
 
-    deleted = VoterIrisRecord.query.filter_by(organization_id=org_id).delete()
-    record_audit("IRIS_LOCKS_CLEARED", f"Cleared {deleted} iris vote lock(s)", org_id)
+    query = VoterIrisRecord.query.filter_by(organization_id=org_id)
+    if el_id:
+        query = query.filter_by(election_id=el_id)
+    deleted = query.delete()
+    record_audit("IRIS_LOCKS_CLEARED", f"Cleared {deleted} biometric lock(s)", org_id)
     db.session.commit()
-    return jsonify({"deleted": deleted, "message": f"Cleared {deleted} iris lock(s)."}), 200
+    return jsonify({"deleted": deleted, "message": f"Cleared {deleted} biometric lock(s)."}), 200
 
 
 @management_bp.post("/elections/reset-votes")

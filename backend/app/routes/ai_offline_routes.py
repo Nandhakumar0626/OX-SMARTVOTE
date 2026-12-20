@@ -25,9 +25,12 @@ ai_offline_bp = Blueprint("ai_offline", __name__, url_prefix="/api")
 @require_roles("admin")
 def list_security_alerts():
     org_id = resolve_isolated_org_id()
+    el_id = request.args.get("election_id", type=int)
     query = SecurityAlert.query
     if org_id is not None:
         query = query.filter_by(organization_id=org_id)
+    if el_id:
+        query = query.filter_by(election_id=el_id)
     alerts = query.order_by(SecurityAlert.id.desc()).all()
 
     return jsonify({
@@ -52,7 +55,13 @@ def run_ai_scan():
     org_id = resolve_isolated_org_id()
     if not org_id:
         return jsonify({"error": "Organization scope required."}), 400
-    election = Election.query.filter_by(organization_id=org_id).order_by(Election.id.desc()).first()
+    data = request.get_json(silent=True) or {}
+    el_id = data.get("election_id")
+    election = (
+        Election.query.filter_by(id=int(el_id), organization_id=org_id).first()
+        if el_id
+        else Election.query.filter_by(organization_id=org_id).order_by(Election.id.desc()).first()
+    )
     alerts = scan_election_anomalies(org_id, election.id if election else None)
     record_audit("AI_ANOMALY_SCAN", f"AI scan completed ({len(alerts)} alerts)", org_id)
     db.session.commit()
@@ -81,9 +90,12 @@ def resolve_security_alert(alert_id):
 @require_roles("admin")
 def list_offline_logs():
     org_id = resolve_isolated_org_id()
+    el_id = request.args.get("election_id", type=int)
     query = OfflineSyncLog.query
     if org_id is not None:
         query = query.filter_by(organization_id=org_id)
+    if el_id:
+        query = query.filter_by(election_id=el_id)
     logs = query.order_by(OfflineSyncLog.id.desc()).all()
 
     return jsonify({
@@ -119,7 +131,12 @@ def sync_offline_packets():
     if not isinstance(packets, list) or len(packets) == 0:
         return jsonify({"error": "At least one offline packet is required."}), 400
 
-    election = Election.query.filter_by(organization_id=org_id, status="LIVE").order_by(Election.id.desc()).first()
+    el_id = data.get("election_id")
+    election = (
+        Election.query.filter_by(id=int(el_id), organization_id=org_id, status="LIVE").first()
+        if el_id
+        else Election.query.filter_by(organization_id=org_id, status="LIVE").order_by(Election.id.desc()).first()
+    )
     if not election:
         return jsonify({"error": "No LIVE election available for offline sync."}), 404
 
