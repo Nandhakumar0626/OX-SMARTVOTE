@@ -69,13 +69,24 @@
       <div class="ox-preview-card mb-4">
         <div class="row align-items-center g-3">
           <div class="col-12 col-lg-8">
-            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 mb-2">
-              <i class="bi bi-eye me-1"></i> CAMERA IRIS VOTING BOOTH
+            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 mb-2" id="kioskHeaderBadge">
+              <i class="bi bi-eye me-1"></i> CAMERA BIOMETRIC VOTING BOOTH
             </span>
             <h2 class="fw-bold text-white mb-1" id="kioskElectionTitle">Iris Camera Verification &amp; Voting</h2>
-            <p class="small text-secondary mb-0">
-              Look straight at the camera, blink once, and click <strong>Verify Iris</strong>. Repeat votes are blocked automatically.
+            <p class="small text-secondary mb-2" id="kioskSubtitle">
+              Look straight at the camera, blink once, and click <strong>Verify Iris</strong>. Eye problem? Switch to <strong>Face Scan</strong> or <strong>Email OTP</strong> below.
             </p>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+              <button type="button" class="btn btn-sm btn-info fw-semibold" id="btnKioskIrisMode">
+                <i class="bi bi-eye me-1"></i>Iris Scan
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-light" id="btnKioskFaceMode">
+                <i class="bi bi-person-bounding-box me-1"></i>Face Scan (Eye Problem)
+              </button>
+              <a href="voter-otp.html" id="btnKioskOtpFallback" class="btn btn-sm btn-outline-warning">
+                <i class="bi bi-envelope me-1"></i>Email OTP
+              </a>
+            </div>
           </div>
           <div class="col-12 col-lg-4 d-flex flex-column align-items-lg-end gap-2">
             <select class="form-select form-select-sm bg-dark text-white border-secondary" id="kioskElectionSelect" style="max-width: 280px;">
@@ -97,7 +108,7 @@
           <div class="ox-card p-4 h-100">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
               <div>
-                <h5 class="fw-bold mb-0"><i class="bi bi-camera-video text-primary me-2"></i>1. Eye &amp; Iris Scanner</h5>
+                <h5 class="fw-bold mb-0" id="scannerCardHeading"><i class="bi bi-camera-video text-primary me-2"></i>1. Eye &amp; Iris Scanner</h5>
                 <small class="text-muted" id="trackingStatusText">Starting camera...</small>
               </div>
               <span class="badge bg-secondary" id="landmarkBadge">No Iris Locked</span>
@@ -106,6 +117,12 @@
             <div class="ox-iris-stage mb-3">
               <video id="cameraVideo" autoplay playsinline muted></video>
               <canvas id="overlayCanvas"></canvas>
+            </div>
+
+            <div id="eyewearWarningBox" class="alert alert-danger py-2 px-3 small d-none mb-3">
+              <i class="bi bi-eyeglasses me-2 fs-6"></i>
+              <strong id="eyewearWarningTitle">Glasses / Sunglasses Detected!</strong>
+              <span id="eyewearWarningMsg">Please remove your specs or sunglasses so your eyes can be scanned clearly.</span>
             </div>
 
             <div class="row g-2 mb-3">
@@ -124,18 +141,18 @@
 
             <div class="d-grid">
               <button type="button" class="btn btn-ox-primary fw-semibold" id="verifyIrisBtn" disabled>
-                <i class="bi bi-shield-check me-2"></i>Verify Iris &amp; Unlock Ballot
+                <i class="bi bi-shield-check me-2"></i><span id="verifyBtnLabel">Verify Iris &amp; Unlock Ballot</span>
               </button>
             </div>
           </div>
         </div>
 
-        <!-- Right: 4x Zoomed Iris View & Status -->
+        <!-- Right: 4x Zoomed Iris / Face Preview & Status -->
         <div class="col-12 col-lg-5">
           <div class="ox-card p-4 h-100 d-flex flex-column justify-content-between">
             <div>
-              <h5 class="fw-bold mb-1"><i class="bi bi-zoom-in text-success me-2"></i>2. 4x Zoomed Eye View</h5>
-              <p class="small text-muted mb-3">
+              <h5 class="fw-bold mb-1" id="zoomCardHeading"><i class="bi bi-zoom-in text-success me-2"></i>2. 4x Zoomed Eye View</h5>
+              <p class="small text-muted mb-3" id="zoomCardDesc">
                 Shows both eyes up close. Captures 5 straight frames to keep matching steady and accurate.
               </p>
 
@@ -156,10 +173,10 @@
               <div class="p-3 rounded-3 bg-light border small">
                 <div class="d-flex justify-content-between mb-1">
                   <span class="text-muted">Box Colors:</span>
-                  <span><span class="text-success fw-bold">Green</span> = Eyes • <span class="text-primary fw-bold">Blue</span> = Iris</span>
+                  <span id="legendStatusText"><span class="text-success fw-bold">Green</span> = Eyes • <span class="text-primary fw-bold">Blue</span> = Iris</span>
                 </div>
                 <div class="d-flex justify-content-between mb-1">
-                  <span class="text-muted">Blink Check:</span>
+                  <span class="text-muted">Liveness / Check:</span>
                   <span id="livenessStatusText" class="fw-semibold">Blink once in webcam</span>
                 </div>
                 <div class="d-flex justify-content-between mb-1">
@@ -168,7 +185,7 @@
                 </div>
                 <div class="d-flex justify-content-between">
                   <span class="text-muted">Match Limit:</span>
-                  <span class="fw-semibold">65% Similarity</span>
+                  <span class="fw-semibold" id="matchThreshText">65% Similarity</span>
                 </div>
               </div>
             </div>
@@ -293,6 +310,17 @@
       const switchModeLink = document.getElementById("switchModeLink");
       const urlParams = new URLSearchParams(window.location.search);
       let selectedElectionId = urlParams.get("election_id") || "";
+      let biometricMode = (urlParams.get("mode") || "").toLowerCase() === "face" ? "face" : "iris";
+      const btnKioskIrisMode = document.getElementById("btnKioskIrisMode");
+      const btnKioskFaceMode = document.getElementById("btnKioskFaceMode");
+      const btnKioskOtpFallback = document.getElementById("btnKioskOtpFallback");
+      const verifyBtnLabel = document.getElementById("verifyBtnLabel");
+      const scannerCardHeading = document.getElementById("scannerCardHeading");
+      const zoomCardHeading = document.getElementById("zoomCardHeading");
+      const zoomCardDesc = document.getElementById("zoomCardDesc");
+      const legendStatusText = document.getElementById("legendStatusText");
+      const matchThreshText = document.getElementById("matchThreshText");
+      const kioskSubtitle = document.getElementById("kioskSubtitle");
 
       // State
       let mediaStream = null;
@@ -337,6 +365,10 @@
       let blinkVerified = false;
       let sawBlinkDip = false;
       let peakEAR = 0;
+      let eyewearHits = 0;
+      const eyewearWarningBox = document.getElementById("eyewearWarningBox");
+      const eyewearWarningTitle = document.getElementById("eyewearWarningTitle");
+      const eyewearWarningMsg = document.getElementById("eyewearWarningMsg");
 
       // Landmark indices for MediaPipe FaceMesh (refineLandmarks: true)
       const LEFT_EYE_IDX = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246];
@@ -353,10 +385,61 @@
       }
 
       function syncKioskSwitchLink() {
+        const otpUrl = selectedElectionId
+          ? `voter-otp.html?mode=otp&election_id=${encodeURIComponent(selectedElectionId)}`
+          : "voter-otp.html?mode=otp";
         switchModeLink.href = selectedElectionId
           ? `voter-otp.html?election_id=${encodeURIComponent(selectedElectionId)}`
           : "voter-otp.html";
+        btnKioskOtpFallback.href = otpUrl;
       }
+
+      function applyBiometricModeUi(mode) {
+        biometricMode = mode === "face" ? "face" : "iris";
+        currentIrisVector = null;
+        irisVectorBuffer = [];
+        eyewearHits = 0;
+        eyewearWarningBox.classList.add("d-none");
+        blinkVerified = false;
+        sawBlinkDip = false;
+        peakEAR = 0;
+        if (!ballotLockedAfterCast) verifyIrisBtn.disabled = true;
+
+        if (biometricMode === "face") {
+          btnKioskIrisMode.className = "btn btn-sm btn-outline-light";
+          btnKioskFaceMode.className = "btn btn-sm btn-info fw-semibold";
+          document.getElementById("kioskOrgBadge").textContent = "FACE SCAN (SECONDARY)";
+          kioskSubtitle.innerHTML = "Secondary Face Verification for voters with eye problems — no eye blink needed. Look straight and click <strong>Verify Face</strong>.";
+          scannerCardHeading.innerHTML = '<i class="bi bi-person-bounding-box text-primary me-2"></i>1. Full Face Scanner (Eye-Issue Mode)';
+          zoomCardHeading.innerHTML = '<i class="bi bi-person-check text-success me-2"></i>2. Aligned Face Preview';
+          zoomCardDesc.textContent = "Captures 5 straight full-face frames (works even with eye patch, squint, or glasses).";
+          legendStatusText.innerHTML = '<span class="text-success fw-bold">Green Box</span> = Face • <span class="text-info fw-bold">Cyan</span> = Keypoints';
+          livenessStatusText.textContent = "Not needed in Face mode";
+          vectorStatusText.textContent = "Look straight at camera";
+          matchThreshText.textContent = "78% Similarity";
+          verifyBtnLabel.textContent = "Verify Face & Unlock Ballot";
+        } else {
+          btnKioskIrisMode.className = "btn btn-sm btn-info fw-semibold";
+          btnKioskFaceMode.className = "btn btn-sm btn-outline-light";
+          document.getElementById("kioskOrgBadge").textContent = "IRIS CAMERA BOOTH";
+          kioskSubtitle.innerHTML = "Look straight at the camera, blink once, and click <strong>Verify Iris</strong>. Eye problem? Switch to <strong>Face Scan</strong> or <strong>Email OTP</strong> below.";
+          scannerCardHeading.innerHTML = '<i class="bi bi-camera-video text-primary me-2"></i>1. Eye &amp; Iris Scanner';
+          zoomCardHeading.innerHTML = '<i class="bi bi-zoom-in text-success me-2"></i>2. 4x Zoomed Eye View';
+          zoomCardDesc.textContent = "Shows both eyes up close. Captures 5 straight frames to keep matching steady and accurate.";
+          legendStatusText.innerHTML = '<span class="text-success fw-bold">Green</span> = Eyes • <span class="text-primary fw-bold">Blue</span> = Iris';
+          livenessStatusText.textContent = "Blink once in webcam";
+          vectorStatusText.textContent = "Waiting for eye lock";
+          matchThreshText.textContent = "65% Similarity";
+          verifyBtnLabel.textContent = "Verify Iris & Unlock Ballot";
+        }
+        clearZoomCanvas();
+        if (currentSourceMode === "photo" && rawSourceCanvas.width && faceMesh) {
+          faceMesh.send({ image: rawSourceCanvas });
+        }
+      }
+
+      btnKioskIrisMode.addEventListener("click", () => applyBiometricModeUi("iris"));
+      btnKioskFaceMode.addEventListener("click", () => applyBiometricModeUi("face"));
 
       async function populateKioskElections() {
         try {
@@ -426,6 +509,165 @@
         faceMesh.onResults(handleFaceMeshResults);
       } else {
         trackingStatusText.textContent = "MediaPipe CDN failed to load. Check internet connection.";
+      }
+
+      function _sampleGrayPatch(ctx, rx, ry, rw, rh, maxW, maxH) {
+        const x0 = Math.max(0, Math.floor(rx));
+        const y0 = Math.max(0, Math.floor(ry));
+        const x1 = Math.min(maxW, Math.ceil(rx + rw));
+        const y1 = Math.min(maxH, Math.ceil(ry + rh));
+        const pw = x1 - x0;
+        const ph = y1 - y0;
+        if (pw < 5 || ph < 5) return null;
+        const data = ctx.getImageData(x0, y0, pw, ph).data;
+        const lum = new Float32Array(pw * ph);
+        for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+          lum[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        }
+        return { lum, pw, ph };
+      }
+
+      function _patchStats(patch, edgeThresh = 12) {
+        if (!patch) return { mean: 128, spread: 40, noise: 6, peakRowMean: 0, peakCov: 0, glareRatio: 0 };
+        const { lum, pw, ph } = patch;
+        const sorted = Float32Array.from(lum).sort();
+        let sum = 0;
+        let glareCount = 0;
+        for (let i = 0; i < lum.length; i++) {
+          sum += lum[i];
+          if (lum[i] >= 244) glareCount += 1;
+        }
+        const mean = sum / lum.length;
+        const p08 = sorted[Math.floor(sorted.length * 0.08)] || 0;
+        const p92 = sorted[Math.floor(sorted.length * 0.92)] || 0;
+
+        let gradSum = 0;
+        let gradCount = 0;
+        let peakRowMean = 0;
+        let peakCov = 0;
+        for (let y = 1; y < ph - 1; y++) {
+          let rowSum = 0;
+          let rowStrong = 0;
+          for (let x = 0; x < pw; x++) {
+            const g = Math.abs(lum[(y + 1) * pw + x] - lum[(y - 1) * pw + x]) * 0.5;
+            rowSum += g;
+            gradSum += g;
+            gradCount += 1;
+            if (g >= edgeThresh) rowStrong += 1;
+          }
+          const rowMean = rowSum / pw;
+          const cov = rowStrong / pw;
+          if (rowMean > peakRowMean) {
+            peakRowMean = rowMean;
+            peakCov = cov;
+          }
+        }
+        return {
+          mean,
+          spread: p92 - p08,
+          noise: gradCount > 0 ? gradSum / gradCount : 6,
+          peakRowMean,
+          peakCov,
+          glareRatio: glareCount / lum.length
+        };
+      }
+
+      function detectEyewear(lm, srcCanvas, w, h, leftBox, rightBox, lx, ly, rx, ry) {
+        const ctx = srcCanvas.getContext("2d", { willReadFrequently: true });
+        const eyeDist = Math.hypot(rx - lx, ry - ly);
+        if (eyeDist < 20) return { detected: false };
+
+        // Baseline bare-skin tone & texture (cheeks + mid forehead)
+        const skinPts = [lm[50], lm[280], lm[151]].filter(Boolean);
+        let skinMeanSum = 0;
+        let skinNoiseSum = 0;
+        let skinCount = 0;
+        const patchR = Math.max(6, Math.round(eyeDist * 0.14));
+        skinPts.forEach((pt) => {
+          const st = _patchStats(_sampleGrayPatch(ctx, pt.x * w - patchR, pt.y * h - patchR, patchR * 2, patchR * 2, w, h));
+          skinMeanSum += st.mean;
+          skinNoiseSum += st.noise;
+          skinCount += 1;
+        });
+        const skinMean = skinCount > 0 ? skinMeanSum / skinCount : 120;
+        const skinNoise = Math.max(3.2, skinCount > 0 ? skinNoiseSum / skinCount : 5.5);
+
+        // 1. Sunglasses / Dark Tinted Lenses check inside both iris bands
+        const lEyePatch = _sampleGrayPatch(ctx, lx - leftBox.w * 0.34, ly - leftBox.h * 0.25, leftBox.w * 0.68, leftBox.h * 0.5, w, h);
+        const rEyePatch = _sampleGrayPatch(ctx, rx - rightBox.w * 0.34, ry - rightBox.h * 0.25, rightBox.w * 0.68, rightBox.h * 0.5, w, h);
+        const lEyeSt = _patchStats(lEyePatch);
+        const rEyeSt = _patchStats(rEyePatch);
+        const avgEyeMean = (lEyeSt.mean + rEyeSt.mean) * 0.5;
+        const avgSpread = (lEyeSt.spread + rEyeSt.spread) * 0.5;
+        const eyeRatio = avgEyeMean / Math.max(25, skinMean);
+
+        if (eyeRatio < 0.58 || (eyeRatio < 0.72 && avgSpread < 24)) {
+          return {
+            detected: true,
+            kind: "sunglasses",
+            reason: "Sunglasses detected — please remove",
+            message: "Please remove your sunglasses so your eyes are clearly visible."
+          };
+        }
+
+        // Lens glare reflection across both lenses
+        if (skinMean < 195 && lEyeSt.glareRatio > 0.12 && rEyeSt.glareRatio > 0.12) {
+          return {
+            detected: true,
+            kind: "specs",
+            reason: "Glasses glare detected — please remove",
+            message: "Please remove your glasses / specs to avoid lens reflection."
+          };
+        }
+
+        // 2. Clear Specs Frame checks (nose bridge + bottom rims + outer temples)
+        const lInner = lm[133];
+        const rInner = lm[362];
+        const lOuter = lm[33];
+        const rOuter = lm[263];
+        let signals = 0;
+        let strongBridge = false;
+
+        if (lInner && rInner) {
+          const bx0 = lInner.x * w + eyeDist * 0.08;
+          const bx1 = rInner.x * w - eyeDist * 0.08;
+          const byMid = ((lInner.y + rInner.y) * 0.5) * h;
+          const bridgePatch = _sampleGrayPatch(ctx, bx0, byMid - eyeDist * 0.15, bx1 - bx0, eyeDist * 0.26, w, h);
+          const brSt = _patchStats(bridgePatch, Math.max(10, skinNoise * 2.1));
+          if (brSt.peakRowMean > Math.max(11, skinNoise * 2.3) && brSt.peakCov >= 0.48) {
+            signals += 1;
+          }
+          if (brSt.peakRowMean > Math.max(20, skinNoise * 3.4) && brSt.peakCov >= 0.65) {
+            strongBridge = true;
+          }
+        }
+
+        const lRim = _sampleGrayPatch(ctx, leftBox.x + leftBox.w * 0.15, leftBox.y + leftBox.h * 0.92, leftBox.w * 0.7, leftBox.h * 0.65, w, h);
+        const rRim = _sampleGrayPatch(ctx, rightBox.x + rightBox.w * 0.15, rightBox.y + rightBox.h * 0.92, rightBox.w * 0.7, rightBox.h * 0.65, w, h);
+        const rimThresh = Math.max(12, skinNoise * 2.4);
+        if (_patchStats(lRim, rimThresh).peakRowMean > rimThresh && _patchStats(rRim, rimThresh).peakRowMean > rimThresh) {
+          signals += 1;
+        }
+
+        if (lOuter && rOuter) {
+          const tThresh = Math.max(12, skinNoise * 2.4);
+          const lt = _sampleGrayPatch(ctx, lOuter.x * w - eyeDist * 0.24, lOuter.y * h - eyeDist * 0.14, eyeDist * 0.2, eyeDist * 0.28, w, h);
+          const rt = _sampleGrayPatch(ctx, rOuter.x * w + eyeDist * 0.04, rOuter.y * h - eyeDist * 0.14, eyeDist * 0.2, eyeDist * 0.28, w, h);
+          if (_patchStats(lt, tThresh).peakRowMean > tThresh && _patchStats(rt, tThresh).peakRowMean > tThresh) {
+            signals += 1;
+          }
+        }
+
+        if (strongBridge || signals >= 2) {
+          return {
+            detected: true,
+            kind: "specs",
+            reason: "Glasses detected — please remove",
+            message: "Please remove your glasses / specs and look directly at the camera."
+          };
+        }
+
+        return { detected: false };
       }
 
       function computeEyeBox(landmarks, indices, width, height) {
@@ -624,6 +866,74 @@
         ctx.restore();
       }
 
+      function extractNormalizedFaceVector(srcCanvas, faceBox) {
+        const size = 32;
+        const tmp = document.createElement("canvas");
+        tmp.width = size;
+        tmp.height = size;
+        const ctx = tmp.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(
+          srcCanvas,
+          faceBox.x,
+          faceBox.y,
+          faceBox.w,
+          faceBox.h,
+          0,
+          0,
+          size,
+          size
+        );
+        const pixels = ctx.getImageData(0, 0, size, size).data;
+        const gray = new Array(size * size);
+        let sum = 0;
+        for (let i = 0, p = 0; i < pixels.length; i += 4, p++) {
+          const val = 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+          gray[p] = val;
+          sum += val;
+        }
+        const mean = sum / gray.length;
+        const centered = new Array(gray.length);
+        let sqSum = 0;
+        for (let i = 0; i < gray.length; i++) {
+          const d = gray[i] - mean;
+          centered[i] = d;
+          sqSum += d * d;
+        }
+        const norm = Math.sqrt(sqSum);
+        if (!norm || norm < 1e-6) return null;
+        return centered.map((v) => Number((v / norm).toFixed(6)));
+      }
+
+      function computeFaceBoundsAndPose(lm, w, h) {
+        const top = lm[10];
+        const chin = lm[152];
+        const leftCheek = lm[234];
+        const rightCheek = lm[454];
+        const nose = lm[1];
+        if (!top || !chin || !leftCheek || !rightCheek || !nose) {
+          return { ok: false, score: 0, reason: "Face not clearly visible" };
+        }
+        const x0 = Math.max(0, Math.min(leftCheek.x, rightCheek.x) * w);
+        const x1 = Math.min(w, Math.max(leftCheek.x, rightCheek.x) * w);
+        const y0 = Math.max(0, top.y * h);
+        const y1 = Math.min(h, chin.y * h);
+        const fw = Math.max(10, x1 - x0);
+        const fh = Math.max(10, y1 - y0);
+
+        const noseToL = Math.abs(nose.x * w - x0);
+        const noseToR = Math.abs(x1 - nose.x * w);
+        const sym = Math.min(noseToL, noseToR) / (Math.max(noseToL, noseToR) || 1);
+        const score = Math.min(100, Math.max(0, sym * 100));
+
+        if (fw < w * 0.16) {
+          return { ok: false, score: Math.min(45, score), box: { x: x0, y: y0, w: fw, h: fh }, reason: "Move closer to camera" };
+        }
+        if (sym < 0.62) {
+          return { ok: false, score: Math.min(55, score), box: { x: x0, y: y0, w: fw, h: fh }, reason: "Face straight toward camera" };
+        }
+        return { ok: true, score, box: { x: x0, y: y0, w: fw, h: fh } };
+      }
+
       function handleFaceMeshResults(results) {
         const w = rawSourceCanvas.width;
         const h = rawSourceCanvas.height;
@@ -640,9 +950,11 @@
         }
 
         const faces = results.multiFaceLandmarks || [];
-        if (faces.length === 0 || !faces[0][LEFT_IRIS_CENTER] || !faces[0][RIGHT_IRIS_CENTER]) {
+        if (faces.length === 0) {
+          eyewearWarningBox.classList.add("d-none");
+          eyewearHits = 0;
           landmarkBadge.className = "badge bg-warning text-dark";
-          landmarkBadge.textContent = "Eyes Not Detected";
+          landmarkBadge.textContent = biometricMode === "face" ? "Face Not Detected" : "Eyes Not Detected";
           vectorStatusText.textContent = "Look at the camera clearly";
           updateAlignmentMeter(0, false);
           currentIrisVector = null;
@@ -653,6 +965,87 @@
         }
 
         const lm = faces[0];
+
+        // ---- SECONDARY MODE: FULL FACE SCAN (FOR EYE PROBLEMS) ----
+        if (biometricMode === "face") {
+          eyewearWarningBox.classList.add("d-none");
+          const fp = computeFaceBoundsAndPose(lm, w, h);
+          updateAlignmentMeter(fp.score || 0, fp.ok);
+          if (fp.box) {
+            oCtx.strokeStyle = fp.ok ? "#22c55e" : "#ef4444";
+            oCtx.lineWidth = Math.max(2, w / 220);
+            oCtx.strokeRect(fp.box.x, fp.box.y, fp.box.w, fp.box.h);
+            [10, 152, 234, 454, 1, 61, 291].forEach((idx) => {
+              const p = lm[idx];
+              if (!p) return;
+              oCtx.fillStyle = "#38bdf8";
+              oCtx.beginPath();
+              oCtx.arc(p.x * w, p.y * h, Math.max(3, w / 160), 0, Math.PI * 2);
+              oCtx.fill();
+            });
+          }
+
+          if (!fp.ok) {
+            landmarkBadge.className = "badge text-bg-danger";
+            landmarkBadge.textContent = fp.reason;
+            vectorStatusText.textContent = `Hold on: ${fp.reason}`;
+            currentIrisVector = null;
+            irisVectorBuffer = [];
+            if (!ballotLockedAfterCast) verifyIrisBtn.disabled = true;
+            clearZoomCanvas();
+            return;
+          }
+
+          const zCtx = zoomIrisCanvas.getContext("2d");
+          zCtx.fillStyle = "#020617";
+          zCtx.fillRect(0, 0, 320, 160);
+          const scaleH = 152;
+          const aspect = fp.box.w / (fp.box.h || 1);
+          const drawW = Math.min(200, Math.round(scaleH * aspect));
+          const drawX = Math.round((320 - drawW) / 2);
+          zCtx.drawImage(rawSourceCanvas, fp.box.x, fp.box.y, fp.box.w, fp.box.h, drawX, 4, drawW, scaleH);
+          zCtx.strokeStyle = "#22c55e";
+          zCtx.lineWidth = 2;
+          zCtx.strokeRect(drawX, 4, drawW, scaleH);
+          zCtx.fillStyle = "rgba(15,23,42,0.8)";
+          zCtx.fillRect(8, 8, 130, 18);
+          zCtx.fillStyle = "#4ade80";
+          zCtx.font = "bold 10px sans-serif";
+          zCtx.fillText("FACE SCAN PREVIEW", 12, 21);
+
+          const vec = extractNormalizedFaceVector(rawSourceCanvas, fp.box);
+          if (vec) {
+            if (currentSourceMode === "webcam") {
+              irisVectorBuffer.push(vec);
+              if (irisVectorBuffer.length > 5) irisVectorBuffer.shift();
+              currentIrisVector = averageIrisVectors(irisVectorBuffer);
+              vectorStatusText.textContent = `Face Ready (${irisVectorBuffer.length}/5 frames combined)`;
+            } else {
+              irisVectorBuffer = [vec];
+              currentIrisVector = vec;
+              vectorStatusText.textContent = "Photo face scan ready";
+            }
+            landmarkBadge.className = "badge text-bg-success";
+            landmarkBadge.textContent = "Face Lock Ready";
+            livenessStatusText.textContent = "Eye-issue mode active";
+            if (!ballotLockedAfterCast) verifyIrisBtn.disabled = false;
+          }
+          return;
+        }
+
+        if (!faces[0][LEFT_IRIS_CENTER] || !faces[0][RIGHT_IRIS_CENTER]) {
+          eyewearWarningBox.classList.add("d-none");
+          eyewearHits = 0;
+          landmarkBadge.className = "badge bg-warning text-dark";
+          landmarkBadge.textContent = "Eyes Not Detected";
+          vectorStatusText.textContent = "Look at the camera clearly";
+          updateAlignmentMeter(0, false);
+          currentIrisVector = null;
+          irisVectorBuffer = [];
+          if (!voterToken) verifyIrisBtn.disabled = true;
+          clearZoomCanvas();
+          return;
+        }
         const leftBox = computeEyeBox(lm, LEFT_EYE_IDX, w, h);
         const rightBox = computeEyeBox(lm, RIGHT_EYE_IDX, w, h);
 
@@ -684,6 +1077,7 @@
         oCtx.stroke();
 
         if (!pose.ok) {
+          eyewearWarningBox.classList.add("d-none");
           landmarkBadge.className = "badge text-bg-danger";
           landmarkBadge.textContent = pose.reason;
           vectorStatusText.textContent = `Hold on: ${pose.reason}`;
@@ -693,6 +1087,45 @@
           clearZoomCanvas();
           return;
         }
+
+        // Specs / Sunglasses Detection
+        const eyewear = detectEyewear(lm, rawSourceCanvas, w, h, leftBox, rightBox, lx, ly, rx, ry);
+        if (eyewear.detected) {
+          eyewearHits = currentSourceMode === "photo" ? 5 : Math.min(6, eyewearHits + 2);
+        } else {
+          eyewearHits = Math.max(0, eyewearHits - 1);
+        }
+        const eyewearBlocked = currentSourceMode === "photo" ? eyewear.detected : eyewearHits >= 3;
+
+        if (eyewearBlocked) {
+          // Repaint red bounding boxes & show clear overlay warning
+          oCtx.strokeStyle = "#ef4444";
+          oCtx.lineWidth = Math.max(2, w / 220);
+          oCtx.strokeRect(leftBox.x, leftBox.y, leftBox.w, leftBox.h);
+          oCtx.strokeRect(rightBox.x, rightBox.y, rightBox.w, rightBox.h);
+          oCtx.fillStyle = "rgba(220, 38, 38, 0.88)";
+          oCtx.fillRect(12, 12, Math.min(w - 24, 340), 32);
+          oCtx.fillStyle = "#ffffff";
+          oCtx.font = "bold 14px sans-serif";
+          oCtx.fillText("PLEASE REMOVE GLASSES / SUNGLASSES", 22, 33);
+
+          eyewearWarningTitle.textContent = eyewear.kind === "sunglasses" ? "Sunglasses Detected!" : "Glasses / Specs Detected!";
+          eyewearWarningMsg.textContent = eyewear.message || "Please remove your glasses or sunglasses to continue.";
+          eyewearWarningBox.classList.remove("d-none");
+
+          landmarkBadge.className = "badge text-bg-danger";
+          landmarkBadge.textContent = eyewear.reason || "Remove Glasses / Sunglasses";
+          vectorStatusText.textContent = "Blocked: Remove glasses or sunglasses";
+          livenessStatusText.textContent = "Waiting for bare eyes";
+          blinkVerified = false;
+          sawBlinkDip = false;
+          currentIrisVector = null;
+          irisVectorBuffer = [];
+          if (!ballotLockedAfterCast) verifyIrisBtn.disabled = true;
+          clearZoomCanvas();
+          return;
+        }
+        eyewearWarningBox.classList.add("d-none");
 
         // Anti-photo-spoof: require 1 natural eye blink in live webcam mode
         if (currentSourceMode === "photo") {
@@ -775,7 +1208,7 @@
         zCtx.fillStyle = "#94a3b8";
         zCtx.font = "12px sans-serif";
         zCtx.textAlign = "center";
-        zCtx.fillText("4x Zoomed Dual-Iris View (Waiting)", 160, 84);
+        zCtx.fillText(biometricMode === "face" ? "Aligned Face Preview (Waiting)" : "4x Zoomed Dual-Iris View (Waiting)", 160, 84);
         zoomRawCanvas.getContext("2d").clearRect(0, 0, 320, 160);
       }
 
@@ -814,6 +1247,8 @@
         blinkVerified = false;
         sawBlinkDip = false;
         peakEAR = 0;
+        eyewearHits = 0;
+        eyewearWarningBox.classList.add("d-none");
         livenessStatusText.textContent = "Blink once in webcam";
         photoUploadInput.value = "";
         video.classList.remove("d-none");
@@ -863,6 +1298,8 @@
         if (!file) return;
         stopWebcam();
         currentSourceMode = "photo";
+        eyewearHits = 0;
+        eyewearWarningBox.classList.add("d-none");
         video.classList.add("d-none");
         trackingStatusText.textContent = `Analyzing uploaded photo: ${file.name}`;
 
@@ -879,24 +1316,33 @@
         img.src = URL.createObjectURL(file);
       });
 
-      // Verify Iris against Backend (POST /api/verify-iris)
+      // Verify Iris or Secondary Face against Backend
       verifyIrisBtn.addEventListener("click", async () => {
         if (!currentIrisVector) {
-          showAlert("irisAlert", "No dual-iris vector locked yet. Align both eyes first.", "warning");
+          showAlert("irisAlert", "No biometric lock ready yet. Face the camera first.", "warning");
           return;
         }
         duplicateBox.classList.add("d-none");
         verifyIrisBtn.disabled = true;
 
-        try {
-          const res = await fetch(`${OX_CONFIG.API_BASE_URL}/verify-iris`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
+        const endpoint = biometricMode === "face" ? "/verify-face" : "/verify-iris";
+        const bodyPayload = biometricMode === "face"
+          ? {
+              org_code: orgCode,
+              election_id: selectedElectionId ? Number(selectedElectionId) : undefined,
+              face_vector: currentIrisVector
+            }
+          : {
               org_code: orgCode,
               election_id: selectedElectionId ? Number(selectedElectionId) : undefined,
               iris_vector: currentIrisVector
-            })
+            };
+
+        try {
+          const res = await fetch(`${OX_CONFIG.API_BASE_URL}${endpoint}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(bodyPayload)
           });
           const data = await res.json().catch(() => ({}));
 
@@ -914,14 +1360,20 @@
           }
 
           if (!res.ok || !data.verified) {
-            throw new Error(data.error || "Iris verification failed.");
+            throw new Error(data.error || "Biometric verification failed.");
           }
 
           voterToken = data.token;
           lockedIrisVector = [...currentIrisVector];
           // Keep kiosk voter token in memory only so Admin tab localStorage stays intact
 
-          showAlert("irisAlert", "Iris verified! No duplicate found — Ballot unlocked below.", "success");
+          showAlert(
+            "irisAlert",
+            biometricMode === "face"
+              ? "Face verified! No duplicate found — Ballot unlocked below."
+              : "Iris verified! No duplicate found — Ballot unlocked below.",
+            "success"
+          );
           renderKioskCandidates();
           ballotSection.classList.remove("d-none");
           ballotSection.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -998,20 +1450,20 @@
 
       async function submitIrisVote(candidateId) {
         if (!voterToken || !lockedIrisVector) {
-          showAlert("irisAlert", "Please verify iris first.", "warning");
+          showAlert("irisAlert", "Please verify biometric scan first.", "warning");
           return;
         }
         try {
+          const votePayload = biometricMode === "face"
+            ? { candidate_id: candidateId, face_vector: lockedIrisVector }
+            : { candidate_id: candidateId, iris_vector: lockedIrisVector };
           const res = await fetch(`${OX_CONFIG.API_BASE_URL}/vote`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               "Authorization": `Bearer ${voterToken}`
             },
-            body: JSON.stringify({
-              candidate_id: candidateId,
-              iris_vector: lockedIrisVector
-            })
+            body: JSON.stringify(votePayload)
           });
           const data = await res.json().catch(() => ({}));
 
@@ -1050,7 +1502,11 @@
             : "";
           document.getElementById("resQrImg").src = r.qr_image || "";
           receiptSection.classList.remove("d-none");
-          showAlert("irisAlert", `Vote saved! Iris vector locked against duplicate voting. Receipt: ${r.receipt_code}`, "success");
+          showAlert(
+            "irisAlert",
+            `Vote saved! ${biometricMode === "face" ? "Face lock" : "Iris lock"} saved against duplicate voting. Receipt: ${r.receipt_code}`,
+            "success"
+          );
         } catch (err) {
           showAlert("irisAlert", err.message, "danger");
         }
@@ -1071,6 +1527,8 @@
         blinkVerified = false;
         sawBlinkDip = false;
         peakEAR = 0;
+        eyewearHits = 0;
+        eyewearWarningBox.classList.add("d-none");
         updateAlignmentMeter(0, false);
         livenessStatusText.textContent = "Blink once in webcam";
 
@@ -1080,10 +1538,10 @@
         verifyIrisBtn.disabled = true;
 
         landmarkBadge.className = "badge bg-secondary";
-        landmarkBadge.textContent = "No Eye Lock";
-        vectorStatusText.textContent = "Waiting for eye lock";
+        landmarkBadge.textContent = "No Lock";
+        applyBiometricModeUi("iris");
         document.getElementById("irisAlert").innerHTML = "";
-        showAlert("irisAlert", "Ready for Next Voter! Position eyes inside webcam or upload a photo.", "info");
+        showAlert("irisAlert", "Ready for Next Voter! Use Iris Scan or switch to Face Scan / Email OTP.", "info");
 
         startWebcam();
       }
@@ -1092,6 +1550,7 @@
       nextVoterAfterCastBtn.addEventListener("click", resetForNextVoter);
 
       clearZoomCanvas();
+      applyBiometricModeUi(biometricMode);
       await populateKioskElections();
       await loadElectionInfo();
       await startWebcam();

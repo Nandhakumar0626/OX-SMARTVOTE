@@ -152,5 +152,6 @@ class VoterIrisRecord(db.Model):
         db.Integer, db.ForeignKey("elections.id"), nullable=False, index=True
     )
     iris_token_id = db.Column(db.String(64), unique=True, nullable=True, index=True)
+    biometric_type = db.Column(db.String(20), nullable=False, default="IRIS")
     iris_vector_json = db.Column(db.Text, nullable=False)
     voted_at = db.Column(db.DateTime(timezone=True), default=utc_now, nullable=False)

@@ -106,6 +106,24 @@
               </select>
             </div>
 
+            <div class="mb-3">
+              <label class="form-label small fw-semibold d-block">
+                <i class="bi bi-arrow-left-right me-1 text-primary"></i>Switch Mode for This Voter
+              </label>
+              <div class="btn-group w-100" role="group" aria-label="Voter verification mode switcher">
+                <button type="button" class="btn btn-outline-primary btn-sm active" id="btnModeEmailOtp">
+                  <i class="bi bi-envelope me-1"></i>Email OTP
+                </button>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="btnModeIris">
+                  <i class="bi bi-eye me-1"></i>Iris Scan
+                </button>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="btnModeFace">
+                  <i class="bi bi-person-bounding-box me-1"></i>Face Scan
+                </button>
+              </div>
+              <small class="text-muted d-block mt-1">Eye problem? Switch to <strong>Face Scan</strong> or <strong>Email OTP</strong> anytime.</small>
+            </div>
+
             <!-- MODE 1: EMAIL OTP -->
             <div id="panelEmailOtp" class="mode-panel">
               <div id="demoOtpBanner" class="alert alert-secondary d-none small mb-3">
@@ -139,17 +157,17 @@
               </form>
             </div>
 
-            <!-- MODE 2: IRIS BIOMETRIC VERIFICATION -->
+            <!-- MODE 2: IRIS / FACE BIOMETRIC VERIFICATION -->
             <div id="panelIrisKiosk" class="mode-panel d-none">
               <div class="p-3 rounded-3 bg-light border mb-3 small">
-                <div class="fw-bold text-primary mb-1"><i class="bi bi-eye me-1"></i>Dual-Eye &amp; Iris Biometric Check Active</div>
-                <p class="text-muted mb-0">
-                  Uses MediaPipe FaceMesh (landmarks 468 &amp; 473) with eye-blink anti-spoof, 4x zoomed dual-iris viewer, duplicate vote blocking, and inline ballot.
+                <div class="fw-bold text-primary mb-1" id="kioskPanelTitle"><i class="bi bi-eye me-1"></i>Iris Camera Verification</div>
+                <p class="text-muted mb-0" id="kioskPanelDesc">
+                  Uses camera eye scan with blink check and duplicate vote blocking.
                 </p>
               </div>
               <div class="d-grid">
                 <a href="face-liveness.html" id="launchIrisKioskLink" class="btn btn-ox-primary py-2 fw-semibold">
-                  <i class="bi bi-camera-video me-2"></i>Launch Iris Biometric Voting Kiosk
+                  <i class="bi bi-camera-video me-2"></i><span id="launchKioskBtnText">Open Camera Voting Booth</span>
                 </a>
               </div>
             </div>
@@ -185,30 +203,71 @@
 
       const urlParams = new URLSearchParams(window.location.search);
       let selectedElectionId = urlParams.get("election_id") || "";
+      const requestedModeParam = (urlParams.get("mode") || "").toLowerCase();
+      let currentUiMode = requestedModeParam === "face"
+        ? "FACE_RECOGNITION"
+        : requestedModeParam === "iris"
+          ? "IRIS_BIOMETRIC"
+          : requestedModeParam === "otp"
+            ? "EMAIL_OTP"
+            : null;
+
+      const btnModeEmailOtp = document.getElementById("btnModeEmailOtp");
+      const btnModeIris = document.getElementById("btnModeIris");
+      const btnModeFace = document.getElementById("btnModeFace");
+      const kioskPanelTitle = document.getElementById("kioskPanelTitle");
+      const kioskPanelDesc = document.getElementById("kioskPanelDesc");
+      const launchKioskBtnText = document.getElementById("launchKioskBtnText");
 
       const panels = {
         EMAIL_OTP: document.getElementById("panelEmailOtp"),
-        IRIS_BIOMETRIC: document.getElementById("panelIrisKiosk")
+        IRIS_BIOMETRIC: document.getElementById("panelIrisKiosk"),
+        FACE_RECOGNITION: document.getElementById("panelIrisKiosk")
       };
 
       const modeHints = {
         EMAIL_OTP: "Verify with auto-generated 6-digit Email OTP.",
-        IRIS_BIOMETRIC: "Dual-eye & iris biometric tracking with 4x zoom & duplicate vote blocking."
+        IRIS_BIOMETRIC: "Webcam iris scan with blink check & duplicate blocking.",
+        FACE_RECOGNITION: "Secondary full-face scan for voters with eye problems (no eye blink needed)."
       };
 
       function showPanelForMode(mode) {
         const safeMode = panels[mode] ? mode : "EMAIL_OTP";
-        activeModeDisplay.textContent = safeMode;
+        currentUiMode = safeMode;
+        activeModeDisplay.textContent = safeMode === "FACE_RECOGNITION" ? "FACE SCAN (SECONDARY)" : safeMode;
         activeModeHint.textContent = modeHints[safeMode];
+
+        [btnModeEmailOtp, btnModeIris, btnModeFace].forEach((b) => b.classList.remove("active"));
+        if (safeMode === "EMAIL_OTP") btnModeEmailOtp.classList.add("active");
+        else if (safeMode === "FACE_RECOGNITION") btnModeFace.classList.add("active");
+        else btnModeIris.classList.add("active");
+
         document.querySelectorAll(".mode-panel").forEach((el) => el.classList.add("d-none"));
         panels[safeMode].classList.remove("d-none");
+
+        if (safeMode === "FACE_RECOGNITION") {
+          kioskPanelTitle.innerHTML = '<i class="bi bi-person-bounding-box me-1"></i>Secondary Face Verification (Eye-Issue Friendly)';
+          kioskPanelDesc.textContent = "Verifies your full face without requiring open eyes or blinking. Ideal if a voter has eye trouble or wears protective glasses.";
+          launchKioskBtnText.textContent = "Open Face Verification Booth";
+        } else if (safeMode === "IRIS_BIOMETRIC") {
+          kioskPanelTitle.innerHTML = '<i class="bi bi-eye me-1"></i>Dual-Eye &amp; Iris Camera Verification';
+          kioskPanelDesc.textContent = "Tracks both irises with eye-blink check, 4x zoom preview, and blocks repeat voting.";
+          launchKioskBtnText.textContent = "Open Iris Camera Booth";
+        }
+        syncIrisKioskLink();
       }
 
       function syncIrisKioskLink() {
-        launchIrisKioskLink.href = selectedElectionId
-          ? `face-liveness.html?election_id=${encodeURIComponent(selectedElectionId)}`
-          : "face-liveness.html";
+        const modeParam = currentUiMode === "FACE_RECOGNITION" ? "face" : "iris";
+        const q = selectedElectionId
+          ? `?mode=${modeParam}&election_id=${encodeURIComponent(selectedElectionId)}`
+          : `?mode=${modeParam}`;
+        launchIrisKioskLink.href = `face-liveness.html${q}`;
       }
+
+      btnModeEmailOtp.addEventListener("click", () => showPanelForMode("EMAIL_OTP"));
+      btnModeIris.addEventListener("click", () => showPanelForMode("IRIS_BIOMETRIC"));
+      btnModeFace.addEventListener("click", () => showPanelForMode("FACE_RECOGNITION"));
 
       async function populateElectionsDropdown() {
         try {
@@ -250,7 +309,7 @@
           }
           syncIrisKioskLink();
           leftElectionTitle.textContent = data.election_title;
-          showPanelForMode(data.verification_mode);
+          showPanelForMode(currentUiMode || data.verification_mode);
 
           const cBox = document.getElementById("otpCountdownBox");
           const cText = document.getElementById("otpCountdownText");
@@ -280,7 +339,7 @@
       }
 
       function proceedToBallot(result) {
-        saveSession({
+        saveVoterSession({
           token: result.token,
           role: "voter",
           electionId: selectedElectionId || result.user?.election_id || null,
@@ -294,6 +353,7 @@
 
       electionSelect.addEventListener("change", () => {
         selectedElectionId = electionSelect.value;
+        currentUiMode = null;
         document.getElementById("verifyEmailOtpForm").classList.add("d-none");
         document.getElementById("demoOtpBanner").classList.add("d-none");
         document.getElementById("verifyAlert").innerHTML = "";

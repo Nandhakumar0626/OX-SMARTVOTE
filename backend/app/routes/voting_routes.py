@@ -65,24 +65,30 @@ def cast_vote():
         return jsonify({"error": "Selected candidate is not part of this election."}), 404
 
     now_ts = utc_now()
-    raw_iris = data.get("iris_vector")
+    bio_type = "FACE" if method == "FACE_RECOGNITION" else "IRIS"
+    raw_iris = (
+        data.get("face_vector")
+        if bio_type == "FACE" and data.get("face_vector") is not None
+        else data.get("iris_vector")
+    )
     normalized_iris = None
 
-    if method == "IRIS_BIOMETRIC" or iris_token_id:
+    if method in ("IRIS_BIOMETRIC", "FACE_RECOGNITION") or iris_token_id:
         if not iris_token_id:
-            return jsonify({"error": "Invalid iris session token."}), 403
+            return jsonify({"error": "Invalid biometric session token."}), 403
         if VoterIrisRecord.query.filter_by(iris_token_id=iris_token_id).first():
-            return jsonify({"error": "One Person, One Vote: Ballot already cast for this iris session."}), 403
+            return jsonify({"error": "One Person, One Vote: Ballot already cast for this biometric session."}), 403
         try:
             normalized_iris = normalize_iris_vector(raw_iris)
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
 
         # Re-check cosine similarity right before storing vote to block race duplicates
-        match = find_duplicate_iris(election.id, normalized_iris, threshold=0.65)
+        dup_thresh = 0.78 if bio_type == "FACE" else 0.65
+        match = find_duplicate_iris(election.id, normalized_iris, threshold=dup_thresh, biometric_type=bio_type)
         if match:
             desc = (
-                f"Duplicate iris blocked during ballot submit ({match['similarity_percent']}% similarity; "
+                f"Duplicate {'face' if bio_type == 'FACE' else 'iris'} blocked during ballot submit ({match['similarity_percent']}% similarity; "
                 f"original vote at {match['original_vote_timestamp']})"
             )
             db.session.add(
@@ -90,7 +96,7 @@ def cast_vote():
                     organization_id=org_id,
                     actor_user_id=None,
                     actor_role="voter",
-                    action="IRIS_DUPLICATE_BLOCKED",
+                    action="FACE_DUPLICATE_BLOCKED" if bio_type == "FACE" else "IRIS_DUPLICATE_BLOCKED",
                     details=desc[:255],
                 )
             )
@@ -99,7 +105,7 @@ def cast_vote():
                     organization_id=org_id,
                     election_id=election.id,
                     severity="HIGH",
-                    alert_type="IRIS_DUPLICATE_ATTEMPT",
+                    alert_type="FACE_DUPLICATE_ATTEMPT" if bio_type == "FACE" else "IRIS_DUPLICATE_ATTEMPT",
                     description=desc[:255],
                     risk_score=0.95,
                     is_resolved=False,
@@ -122,13 +128,14 @@ def cast_vote():
         ev.has_voted = True
         ev.voted_at = now_ts
 
-    # Save normalized iris vector separated from ballot choice when using Iris Biometric mode
+    # Save normalized biometric vector (IRIS or FACE) separated from ballot choice
     if normalized_iris is not None:
         db.session.add(
             VoterIrisRecord(
                 organization_id=org_id,
                 election_id=election.id,
                 iris_token_id=iris_token_id,
+                biometric_type=bio_type,
                 iris_vector_json=json.dumps(normalized_iris),
                 voted_at=now_ts,
             )

@@ -39,6 +39,11 @@ def create_app(config_class=Config):
             if "expected_voters" not in el_cols:
                 db.session.execute(text("ALTER TABLE elections ADD COLUMN expected_voters INTEGER"))
                 db.session.commit()
+        if insp.has_table("voter_iris_records"):
+            iris_cols = {c["name"] for c in insp.get_columns("voter_iris_records")}
+            if "biometric_type" not in iris_cols:
+                db.session.execute(text("ALTER TABLE voter_iris_records ADD COLUMN biometric_type VARCHAR(20) NOT NULL DEFAULT 'IRIS'"))
+                db.session.commit()
         if not flask_app.config.get("TESTING"):
             seed_defaults()
 

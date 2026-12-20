@@ -178,31 +178,23 @@ def verify_email_otp_route():
     return _issue_email_voter_session(org, election, voter, ev)
 
 
-# ---------------- MODE 2: IRIS BIOMETRIC VERIFICATION ----------------
-@verification_bp.post("/verify-iris")
-def verify_iris_route():
-    """
-    Compare incoming zero-mean unit-norm dual-iris feature vector against all
-    previously saved voter iris vectors for the active election (cosine similarity >= 0.65).
-    Blocks duplicates with timestamp & logs the attempt.
-    """
-    data = request.get_json(silent=True) or {}
-    org_code = data.get("org_code") or ""
-    el_id = data.get("election_id")
-
+def _verify_biometric_common(biometric_type: str, raw_vector, org_code: str, el_id, threshold: float):
+    """Shared verification and duplicate check handler for Iris and secondary Face scan."""
     org, election, err = _get_live_org_election(org_code, election_id=el_id)
     if err:
         return err
 
     try:
-        normalized_vec = normalize_iris_vector(data.get("iris_vector"))
+        normalized_vec = normalize_iris_vector(raw_vector)
     except ValueError as exc:
         return jsonify({"verified": False, "error": str(exc)}), 400
 
-    match = find_duplicate_iris(election.id, normalized_vec, threshold=0.65)
+    bio_type = biometric_type.upper()
+    is_face = bio_type == "FACE"
+    match = find_duplicate_iris(election.id, normalized_vec, threshold=threshold, biometric_type=bio_type)
     if match:
         desc = (
-            f"Duplicate iris biometric blocked ({match['similarity_percent']}% similarity; "
+            f"Duplicate {'face' if is_face else 'iris'} biometric blocked ({match['similarity_percent']}% similarity; "
             f"original vote at {match['original_vote_timestamp']})"
         )
         db.session.add(
@@ -210,7 +202,7 @@ def verify_iris_route():
                 organization_id=org.id,
                 actor_user_id=None,
                 actor_role="voter",
-                action="IRIS_DUPLICATE_BLOCKED",
+                action="FACE_DUPLICATE_BLOCKED" if is_face else "IRIS_DUPLICATE_BLOCKED",
                 details=desc[:255],
             )
         )
@@ -219,7 +211,7 @@ def verify_iris_route():
                 organization_id=org.id,
                 election_id=election.id,
                 severity="HIGH",
-                alert_type="IRIS_DUPLICATE_ATTEMPT",
+                alert_type="FACE_DUPLICATE_ATTEMPT" if is_face else "IRIS_DUPLICATE_ATTEMPT",
                 description=desc[:255],
                 risk_score=0.95,
                 is_resolved=False,
@@ -229,40 +221,76 @@ def verify_iris_route():
         return jsonify({
             "verified": False,
             "duplicate": True,
+            "biometric_type": bio_type,
             "error": "DUPLICATE DETECTED — Already voted",
             "similarity": match["similarity"],
             "similarity_percent": match["similarity_percent"],
             "original_vote_timestamp": match["original_vote_timestamp"],
         }), 409
 
-    iris_token_id = secrets.token_hex(12)
-    voter_label = f"IRIS-{iris_token_id[:8].upper()}"
+    token_id = secrets.token_hex(12)
+    voter_label = f"{'FACE' if is_face else 'IRIS'}-{token_id[:8].upper()}"
+    method_name = "FACE_RECOGNITION" if is_face else "IRIS_BIOMETRIC"
     claims = {
         "role": "voter",
         "organization_id": org.id,
         "org_code": org.code,
         "election_id": election.id,
-        "verification_method": "IRIS_BIOMETRIC",
-        "iris_token_id": iris_token_id,
+        "verification_method": method_name,
+        "iris_token_id": token_id,
         "voter_identifier": voter_label,
     }
-    token = create_access_token(identity=f"iris:{iris_token_id}", additional_claims=claims)
-    record_audit("IRIS_VERIFIED", f"{voter_label} passed dual-iris check", org.id)
+    token = create_access_token(identity=f"{'face' if is_face else 'iris'}:{token_id}", additional_claims=claims)
+    record_audit(
+        "FACE_VERIFIED" if is_face else "IRIS_VERIFIED",
+        f"{voter_label} passed {'secondary face' if is_face else 'dual-iris'} check",
+        org.id,
+    )
     db.session.commit()
 
     return jsonify({
         "verified": True,
         "duplicate": False,
+        "biometric_type": bio_type,
         "token": token,
-        "verification_method": "IRIS_BIOMETRIC",
+        "verification_method": method_name,
         "election": {
             "id": election.id,
             "title": election.title,
             "verification_mode": _normalize_active_mode(election.verification_mode),
         },
         "user": {
-            "name": "Iris Verified Voter",
+            "name": "Face Verified Voter" if is_face else "Iris Verified Voter",
             "identifier": voter_label,
             "role": "voter",
         },
     }), 200
+
+
+# ---------------- MODE 2: IRIS BIOMETRIC VERIFICATION ----------------
+@verification_bp.post("/verify-iris")
+def verify_iris_route():
+    """Verify voter via dual-iris scan (cosine similarity >= 0.65 duplicate check)."""
+    data = request.get_json(silent=True) or {}
+    return _verify_biometric_common(
+        biometric_type="IRIS",
+        raw_vector=data.get("iris_vector"),
+        org_code=data.get("org_code") or "",
+        el_id=data.get("election_id"),
+        threshold=0.65,
+    )
+
+
+# ---------------- MODE 3 (FALLBACK): SECONDARY FACE VERIFICATION ----------------
+@verification_bp.post("/verify-face")
+def verify_face_route():
+    """Secondary face verification for voters with eye problems (cosine similarity >= 0.78 duplicate check)."""
+    data = request.get_json(silent=True) or {}
+    raw_vec = data.get("face_vector") if data.get("face_vector") is not None else data.get("iris_vector")
+    return _verify_biometric_common(
+        biometric_type="FACE",
+        raw_vector=raw_vec,
+        org_code=data.get("org_code") or "",
+        el_id=data.get("election_id"),
+        threshold=0.78,
+    )

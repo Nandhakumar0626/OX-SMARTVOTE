@@ -171,7 +171,7 @@
 
   <script>
     document.addEventListener("DOMContentLoaded", async () => {
-      const session = getSession() || { user: { identifier: "VOTER" }, isPreview: true };
+      const session = getVoterSession() || { user: { identifier: "VOTER" }, isPreview: true };
       const urlParams = new URLSearchParams(window.location.search);
       const electionId = urlParams.get("election_id") || session.electionId || "";
       const orgCode = "OX-MAIN";
@@ -321,18 +321,21 @@
         try {
           const res = await apiRequest("/voting/cast", {
             method: "POST",
+            useVoterSession: true,
             body: JSON.stringify({ candidate_id: selectedCandidate.id })
           });
           const r = res.receipt;
           localStorage.setItem("ox7_latest_receipt", JSON.stringify({
             receiptCode: r.receipt_code,
             orgCode,
+            electionId: electionId || "",
             electionTitle: r.election_title,
             ledgerHash: r.ballot_hash,
             timestamp: r.issued_at,
             status: r.status,
             qrImage: r.qr_image
           }));
+          clearVoterSession();
           voted = true;
           confirmModal.hide();
           renderCandidates();
@@ -345,7 +348,7 @@
       });
 
       document.getElementById("logoutBtn").addEventListener("click", () => {
-        clearSession();
+        clearVoterSession();
         window.location.href = "../index.html";
       });
 

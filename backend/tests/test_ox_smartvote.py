@@ -471,3 +471,43 @@ def test_multiple_elections_turnout_expiry_and_change_password(client):
         json={"username": "host_multi", "password": "NewPass456!"},
     )
     assert relogin.status_code == 200
+
+
+def test_secondary_face_verification_and_duplicate_detection(client):
+    iris_vec = _make_iris_vector(0.4, dims=512)
+    face_vec = _make_iris_vector(1.7, dims=1024)
+
+    # Voter 1 votes via Iris
+    v1_iris = client.post("/api/verify-iris", json={"iris_vector": iris_vec})
+    assert v1_iris.status_code == 200
+    vote1 = client.post(
+        "/api/vote",
+        headers={"Authorization": f"Bearer {v1_iris.get_json()['token']}"},
+        json={"candidate_id": "CAND-101", "iris_vector": iris_vec},
+    )
+    assert vote1.status_code == 201
+
+    # Voter 2 (with eye problem) switches to secondary Face verification and votes cleanly
+    v2_face = client.post("/api/verify-face", json={"face_vector": face_vec})
+    assert v2_face.status_code == 200
+    assert v2_face.get_json()["verification_method"] == "FACE_RECOGNITION"
+
+    vote2 = client.post(
+        "/api/vote",
+        headers={"Authorization": f"Bearer {v2_face.get_json()['token']}"},
+        json={"candidate_id": "CAND-102", "face_vector": face_vec},
+    )
+    assert vote2.status_code == 201
+
+    # Repeat attempt using nearly identical face vector is blocked (threshold >= 0.78)
+    same_face = [round(float(v * 1.1 + 0.02), 6) for v in face_vec]
+    dup_face = client.post("/api/verify-face", json={"face_vector": same_face})
+    assert dup_face.status_code == 409
+    assert dup_face.get_json()["duplicate"] is True
+
+    # Organizer sees both IRIS and FACE locks in /api/iris-records
+    admin_tok = _admin_login(client)
+    recs = client.get("/api/iris-records", headers={"Authorization": f"Bearer {admin_tok}"})
+    assert recs.status_code == 200
+    types = {r["biometric_type"] for r in recs.get_json()["records"]}
+    assert types == {"IRIS", "FACE"}

@@ -97,12 +97,15 @@
               <strong>Secret Vote Guarantee:</strong> This receipt confirms your encrypted vote was counted without showing whom you voted for.
             </div>
 
-            <div class="d-flex flex-column flex-sm-row gap-2 no-print">
+            <div class="d-flex flex-wrap gap-2 no-print">
+              <button type="button" class="btn btn-success fw-semibold" id="nextVoterReceiptBtn">
+                <i class="bi bi-person-plus me-1"></i> Next Voter
+              </button>
               <button type="button" class="btn btn-ox-primary" onclick="window.print()">
                 <i class="bi bi-printer me-1"></i> Print / Save PDF
               </button>
-              <a href="../results/results.html" class="btn btn-ox-outline">
-                <i class="bi bi-bar-chart-line me-1"></i> View Live Results
+              <a href="../results/results.html" id="receiptResultsLink" class="btn btn-ox-outline">
+                <i class="bi bi-bar-chart-line me-1"></i> Live Results
               </a>
               <a href="../../index.html" class="btn btn-ox-outline ms-sm-auto">
                 <i class="bi bi-house me-1"></i> Home
@@ -150,11 +153,12 @@
       const savedRaw = localStorage.getItem("ox7_latest_receipt");
       if (!savedRaw) {
         document.getElementById("receiptStatusBadge").textContent = "NONE";
-        showAlert("receiptAlert", "No recent vote receipt stored in this browser. Enter any Receipt Code on the right to verify on SQLite.", "info");
+        showAlert("receiptAlert", "No recent vote receipt stored in this browser. Enter any Receipt Code on the right to verify in the database.", "info");
       }
       const currentReceipt = savedRaw ? JSON.parse(savedRaw) : {
         receiptCode: "--",
         orgCode: "OX-DEMO-2026",
+        electionId: "",
         electionTitle: "--",
         ledgerHash: "--",
         timestamp: new Date().toISOString(),
@@ -163,11 +167,22 @@
 
       document.getElementById("rCode").textContent = currentReceipt.receiptCode;
       document.getElementById("rElection").textContent = currentReceipt.electionTitle;
-      document.getElementById("rOrg").textContent = `Organization: ${currentReceipt.orgCode}`;
-      document.getElementById("rTime").textContent = new Date(currentReceipt.timestamp).toUTCString();
+      document.getElementById("rOrg").textContent = `Host: ${currentReceipt.orgCode}`;
+      document.getElementById("rTime").textContent = currentReceipt.timestamp
+        ? new Date(currentReceipt.timestamp).toLocaleString()
+        : "--";
       document.getElementById("rHash").textContent = currentReceipt.ledgerHash;
       document.getElementById("receiptStatusBadge").textContent = currentReceipt.status;
       document.getElementById("searchReceiptInput").value = currentReceipt.receiptCode;
+
+      if (currentReceipt.electionId) {
+        document.getElementById("receiptResultsLink").href = `../results/results.html?election_id=${encodeURIComponent(currentReceipt.electionId)}`;
+      }
+      document.getElementById("nextVoterReceiptBtn").addEventListener("click", () => {
+        clearVoterSession();
+        const q = currentReceipt.electionId ? `?election_id=${encodeURIComponent(currentReceipt.electionId)}` : "";
+        window.location.href = `../verification/voter-otp.html${q}`;
+      });
 
       const qrBox = document.getElementById("qrCodeBox");
       if (currentReceipt.qrImage) {
@@ -191,7 +206,7 @@
         if (!code) return;
         try {
           const res = await apiRequest(`/receipts/verify/${encodeURIComponent(code)}`);
-          showAlert("verifyResultBox", `Verified in SQLite! ${res.receipt_code} — Status: ${res.status}`, "success");
+          showAlert("verifyResultBox", `Verified in database! ${res.receipt_code} — Status: ${res.status}`, "success");
         } catch (err) {
           showAlert("verifyResultBox", err.message, "danger");
         }

@@ -9,7 +9,8 @@ const OX_CONFIG = {
     window.location.protocol === "file:"
       ? "http://127.0.0.1:5000/api"
       : `${window.location.origin}/api`,
-  SESSION_KEY: "ox7_session"
+  SESSION_KEY: "ox7_session",
+  VOTER_SESSION_KEY: "ox7_voter_session"
 };
 
 /**
@@ -47,6 +48,23 @@ function getSession() {
  */
 function clearSession() {
   localStorage.removeItem(OX_CONFIG.SESSION_KEY);
+}
+
+function saveVoterSession(sessionData) {
+  sessionStorage.setItem(OX_CONFIG.VOTER_SESSION_KEY, JSON.stringify(sessionData));
+}
+
+function getVoterSession() {
+  try {
+    const raw = sessionStorage.getItem(OX_CONFIG.VOTER_SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function clearVoterSession() {
+  sessionStorage.removeItem(OX_CONFIG.VOTER_SESSION_KEY);
 }
 
 /**
@@ -89,10 +107,11 @@ function showAlert(containerId, message, type = "info") {
  * Reusable Fetch API wrapper for future Flask REST API calls
  */
 async function apiRequest(endpoint, options = {}) {
-  const session = getSession();
+  const { useVoterSession = false, ...fetchOptions } = options;
+  const session = useVoterSession ? getVoterSession() : getSession();
   const headers = {
     "Content-Type": "application/json",
-    ...(options.headers || {})
+    ...(fetchOptions.headers || {})
   };
 
   if (session && session.token) {
@@ -100,7 +119,7 @@ async function apiRequest(endpoint, options = {}) {
   }
 
   const response = await fetch(`${OX_CONFIG.API_BASE_URL}${endpoint}`, {
-    ...options,
+    ...fetchOptions,
     headers
   });
 

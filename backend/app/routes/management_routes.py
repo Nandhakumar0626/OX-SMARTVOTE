@@ -451,10 +451,12 @@ def list_iris_records():
             dims = len(json.loads(r.iris_vector_json))
         except (TypeError, ValueError):
             dims = 0
-        tag = f"IRIS-{(r.iris_token_id or str(r.id))[:8].upper()}"
+        b_type = (getattr(r, "biometric_type", None) or "IRIS").upper()
+        tag = f"{b_type}-{(r.iris_token_id or str(r.id))[:8].upper()}"
         items.append({
             "id": r.id,
             "election_id": r.election_id,
+            "biometric_type": b_type,
             "tag": tag,
             "vector_dims": dims,
             "voted_at": to_utc_iso(r.voted_at),

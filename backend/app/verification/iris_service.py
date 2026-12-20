@@ -43,13 +43,18 @@ def cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
     return max(-1.0, min(1.0, score))
 
 
-def find_duplicate_iris(election_id: int, incoming_vector: list[float], threshold: float = 0.65) -> dict | None:
+def find_duplicate_iris(
+    election_id: int,
+    incoming_vector: list[float],
+    threshold: float = 0.65,
+    biometric_type: str = "IRIS",
+) -> dict | None:
     """
-    Compare incoming normalized iris vector against all saved iris vectors for an election.
-    Returns match metadata if cosine similarity >= threshold, else None.
+    Compare incoming normalized biometric vector against saved vectors of the same biometric_type
+    (IRIS or FACE) for an election. Returns match metadata if cosine similarity >= threshold.
     """
     records = (
-        VoterIrisRecord.query.filter_by(election_id=election_id)
+        VoterIrisRecord.query.filter_by(election_id=election_id, biometric_type=biometric_type)
         .order_by(VoterIrisRecord.id.asc())
         .all()
     )
