@@ -53,16 +53,10 @@
             </span>
             <h2 class="fw-bold text-white mb-1">Manage Your Election</h2>
             <p class="small text-secondary mb-0">
-              Set your election title, add candidates, pick Email OTP or Iris Scan, share your voting link/QR, and view activity logs.
+              Set your election title, add candidates, pick Email OTP or Iris Scan, open the voting booth, and view activity logs.
             </p>
           </div>
           <div class="col-12 col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
-            <button type="button" id="showVoterQrBtn" class="btn btn-outline-info btn-sm">
-              <i class="bi bi-qr-code me-1"></i>Voter QR
-            </button>
-            <button type="button" id="copyShareVoterLinkBtn" class="btn btn-outline-light btn-sm">
-              <i class="bi bi-share me-1"></i>Copy Link
-            </button>
             <a href="../pages/verification/voter-otp.html" id="bannerVoterPortalBtn" class="btn btn-ox-primary btn-sm">
               <i class="bi bi-shield-check me-1"></i>Vote Page
             </a>
@@ -410,23 +404,6 @@
     </div>
   </main>
 
-  <!-- Shareable Voter QR Modal -->
-  <div class="modal fade" id="voterQrModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-      <div class="modal-content border-0 shadow text-center">
-        <div class="modal-header">
-          <h6 class="modal-title fw-bold"><i class="bi bi-qr-code me-1 text-primary"></i>Scan to Vote</h6>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-        </div>
-        <div class="modal-body">
-          <p class="small text-muted mb-2">Voters can scan this QR code on their phone to open your election directly.</p>
-          <img id="voterQrImg" alt="Voter Link QR" class="img-fluid border rounded p-2 mb-2 bg-white" style="max-width: 210px;" />
-          <div class="small text-break text-muted" id="voterQrUrlText"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Create New Election Modal -->
   <div class="modal fade" id="newElectionModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -624,7 +601,6 @@
         document.getElementById("launchIrisBoothBtn").href = `../pages/verification/face-liveness.html${q}`;
       }
 
-      const voterQrModal = new bootstrap.Modal(document.getElementById("voterQrModal"));
       const newElectionModal = new bootstrap.Modal(document.getElementById("newElectionModal"));
       const changePasswordModal = new bootstrap.Modal(document.getElementById("changePasswordModal"));
       const myElectionsSelect = document.getElementById("myElectionsSelect");
@@ -709,19 +685,6 @@
         loadDashboardData();
       });
 
-      document.getElementById("showVoterQrBtn").addEventListener("click", async () => {
-        if (!activeElectionId) return;
-        const shareUrl = `${window.location.origin}/vote?election_id=${encodeURIComponent(activeElectionId)}`;
-        try {
-          const res = await apiRequest(`/elections/qr?election_id=${encodeURIComponent(activeElectionId)}&url=${encodeURIComponent(shareUrl)}`);
-          document.getElementById("voterQrImg").src = res.qr_image;
-          document.getElementById("voterQrUrlText").textContent = res.url;
-          voterQrModal.show();
-        } catch (err) {
-          showAlert("adminAlert", err.message, "danger");
-        }
-      });
-
       document.getElementById("resetVotesBtn").addEventListener("click", async () => {
         if (!confirm("Clear all cast votes, receipts, and iris locks for this election so you can start fresh?")) return;
         try {
@@ -733,19 +696,6 @@
           await loadDashboardData();
         } catch (err) {
           showAlert("adminAlert", err.message, "danger");
-        }
-      });
-
-      document.getElementById("copyShareVoterLinkBtn").addEventListener("click", async () => {
-        if (!activeElectionId) return;
-        const shareUrl = `${window.location.origin}/vote?election_id=${encodeURIComponent(activeElectionId)}`;
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(shareUrl);
-          }
-          showAlert("adminAlert", `Shareable Voter Link copied: ${shareUrl}`, "success");
-        } catch (err) {
-          showAlert("adminAlert", `Shareable Voter Link: ${shareUrl}`, "info");
         }
       });
 
