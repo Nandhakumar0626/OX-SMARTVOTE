@@ -71,6 +71,8 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  object-fit: cover;
+  overflow: hidden;
   font-weight: 800;
   font-size: 0.9rem;
   box-shadow: 0 6px 16px rgba(29, 78, 216, 0.28);

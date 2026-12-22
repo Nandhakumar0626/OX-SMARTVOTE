@@ -14,8 +14,8 @@ load_dotenv(os.path.join(os.path.dirname(BASE_DIR), ".env"))
 class Config:
     """Base configuration for OX SMARTVOTE (OX7) Flask backend."""
 
-    APP_NAME = "OX SMARTVOTE"
-    PROJECT_CODE = "OX7"
+    APP_NAME = "OnceVote"
+    PROJECT_CODE = "ONCEVOTE"
 
     # Security keys (override in .env for production)
     SECRET_KEY = os.getenv("SECRET_KEY", "ox7-dev-secret-change-in-prod")

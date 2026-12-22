@@ -1,6 +1,6 @@
-# OX SMARTVOTE (OX7)
+# OnceVote
 
-**An Intelligent, Secure, Privacy-Preserving and Tamper-Evident E-Voting Platform**
+**A Simple, Privacy-Preserving Smart E-Voting System (One Person, One Vote)**
 
 ## Key Highlights
 - **Organizer Register & Login:** Any organizer can **Create Account** or **Sign In** with **Username + Password** (`admin` / `Admin@123` is pre-seeded) and immediately manage their own private, isolated election workspace (election settings, candidates/manifestos, iris vote locks, offline sync, and Integrity Center audit).

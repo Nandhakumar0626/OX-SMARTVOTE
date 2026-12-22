@@ -3,8 +3,8 @@
    ========================================================= */
 
 const OX_CONFIG = {
-  APP_NAME: "OX SMARTVOTE",
-  PROJECT_CODE: "OX7",
+  APP_NAME: "OnceVote",
+  PROJECT_CODE: "ONCEVOTE",
   API_BASE_URL:
     window.location.protocol === "file:"
       ? "http://127.0.0.1:5000/api"

@@ -15,9 +15,9 @@ def hash_otp(otp: str) -> str:
 
 
 def _otp_body(otp_code: str, org_code: str) -> tuple[str, str]:
-    subject = f"OX SMARTVOTE Verification OTP ({org_code})"
+    subject = f"OnceVote Verification OTP ({org_code})"
     body = (
-        f"Your OX SMARTVOTE one-time verification code is: {otp_code}\n\n"
+        f"Your OnceVote one-time verification code is: {otp_code}\n\n"
         f"Organization: {org_code}\n"
         "This code expires in 5 minutes. Do not share it with anyone."
     )
@@ -37,7 +37,7 @@ def _send_email_brevo(to_email: str, otp_code: str, org_code: str) -> bool:
 
     subject, body = _otp_body(otp_code, org_code)
     payload = json.dumps({
-        "sender": {"name": "OX SMARTVOTE", "email": sender},
+        "sender": {"name": "OnceVote", "email": sender},
         "to": [{"email": to_email}],
         "subject": subject,
         "textContent": body,
@@ -62,7 +62,7 @@ def _send_email_resend(to_email: str, otp_code: str, org_code: str) -> bool:
     api_key = (current_app.config.get("RESEND_API_KEY") or "").strip()
     sender = (
         current_app.config.get("RESEND_FROM_EMAIL")
-        or "OX SMARTVOTE <onboarding@resend.dev>"
+        or "OnceVote <onboarding@resend.dev>"
     ).strip()
     if not api_key:
         return False

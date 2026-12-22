@@ -1,4 +1,4 @@
-# OX SMARTVOTE (OX7) — User Guide
+# OnceVote — User Guide
 
 ## 1. Running the Platform
 1. Open terminal in `D:\OX PROJECT\backend`.

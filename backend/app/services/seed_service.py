@@ -43,7 +43,7 @@ def seed_defaults():
     if not org:
         org = Organization(
             code="OX-MAIN",
-            name="OX SMARTVOTE Election System",
+            name="OnceVote Election System",
             org_type="Single System",
             status="ACTIVE",
         )
