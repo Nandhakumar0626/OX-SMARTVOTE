@@ -31,6 +31,11 @@ class Config:
         _raw_db_url = "postgresql+psycopg://" + _raw_db_url[len("postgresql://"):]
     SQLALCHEMY_DATABASE_URI = _raw_db_url or f"sqlite:///{DEFAULT_DB_PATH}"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = (
+        {"pool_pre_ping": True, "pool_recycle": 240}
+        if _raw_db_url
+        else {}
+    )
 
     # CORS origins
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
