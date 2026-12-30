@@ -528,15 +528,15 @@
         return { lum, pw, ph };
       }
 
-      function _patchStats(patch, edgeThresh = 12) {
-        if (!patch) return { mean: 128, spread: 40, noise: 6, peakRowMean: 0, peakCov: 0, glareRatio: 0 };
+      function _patchStats(patch, edgeThresh = 9) {
+        if (!patch) return { mean: 128, spread: 40, noise: 6, peakRowMean: 0, peakCov: 0, peakColMean: 0, peakColCov: 0, glareRatio: 0 };
         const { lum, pw, ph } = patch;
         const sorted = Float32Array.from(lum).sort();
         let sum = 0;
         let glareCount = 0;
         for (let i = 0; i < lum.length; i++) {
           sum += lum[i];
-          if (lum[i] >= 244) glareCount += 1;
+          if (lum[i] >= 232) glareCount += 1;
         }
         const mean = sum / lum.length;
         const p08 = sorted[Math.floor(sorted.length * 0.08)] || 0;
@@ -563,12 +563,33 @@
             peakCov = cov;
           }
         }
+
+        let peakColMean = 0;
+        let peakColCov = 0;
+        for (let x = 1; x < pw - 1; x++) {
+          let colSum = 0;
+          let colStrong = 0;
+          for (let y = 0; y < ph; y++) {
+            const g = Math.abs(lum[y * pw + (x + 1)] - lum[y * pw + (x - 1)]) * 0.5;
+            colSum += g;
+            if (g >= edgeThresh) colStrong += 1;
+          }
+          const colMean = colSum / ph;
+          const colCov = colStrong / ph;
+          if (colMean > peakColMean) {
+            peakColMean = colMean;
+            peakColCov = colCov;
+          }
+        }
+
         return {
           mean,
           spread: p92 - p08,
           noise: gradCount > 0 ? gradSum / gradCount : 6,
           peakRowMean,
           peakCov,
+          peakColMean,
+          peakColCov,
           glareRatio: glareCount / lum.length
         };
       }
@@ -591,7 +612,7 @@
           skinCount += 1;
         });
         const skinMean = skinCount > 0 ? skinMeanSum / skinCount : 120;
-        const skinNoise = Math.max(3.2, skinCount > 0 ? skinNoiseSum / skinCount : 5.5);
+        const skinNoise = Math.max(3.0, skinCount > 0 ? skinNoiseSum / skinCount : 5.2);
 
         // 1. Sunglasses / Dark Tinted Lenses check inside both iris bands
         const lEyePatch = _sampleGrayPatch(ctx, lx - leftBox.w * 0.34, ly - leftBox.h * 0.25, leftBox.w * 0.68, leftBox.h * 0.5, w, h);
@@ -602,7 +623,7 @@
         const avgSpread = (lEyeSt.spread + rEyeSt.spread) * 0.5;
         const eyeRatio = avgEyeMean / Math.max(25, skinMean);
 
-        if (eyeRatio < 0.58 || (eyeRatio < 0.72 && avgSpread < 24)) {
+        if (eyeRatio < 0.60 || (eyeRatio < 0.74 && avgSpread < 25)) {
           return {
             detected: true,
             kind: "sunglasses",
@@ -611,8 +632,8 @@
           };
         }
 
-        // Lens glare reflection across both lenses
-        if (skinMean < 195 && lEyeSt.glareRatio > 0.12 && rEyeSt.glareRatio > 0.12) {
+        // Lens glare reflection (monitor / ceiling reflection on clear lenses)
+        if (skinMean < 198 && ((lEyeSt.glareRatio > 0.045 && rEyeSt.glareRatio > 0.045) || lEyeSt.glareRatio > 0.12 || rEyeSt.glareRatio > 0.12)) {
           return {
             detected: true,
             kind: "specs",
@@ -621,40 +642,61 @@
           };
         }
 
-        // 2. Clear Specs Frame checks (nose bridge + bottom rims + outer temples)
+        // 2. Clear Specs Frame checks (orientation-safe X coordinates + 2D horizontal & vertical rim edges)
         const lInner = lm[133];
         const rInner = lm[362];
         const lOuter = lm[33];
         const rOuter = lm[263];
         let signals = 0;
         let strongBridge = false;
+        const edgeThresh = Math.max(8.5, skinNoise * 1.8);
 
         if (lInner && rInner) {
-          const bx0 = lInner.x * w + eyeDist * 0.08;
-          const bx1 = rInner.x * w - eyeDist * 0.08;
+          const innerMinX = Math.min(lInner.x, rInner.x) * w;
+          const innerMaxX = Math.max(lInner.x, rInner.x) * w;
+          const bx0 = innerMinX + eyeDist * 0.07;
+          const bx1 = innerMaxX - eyeDist * 0.07;
           const byMid = ((lInner.y + rInner.y) * 0.5) * h;
-          const bridgePatch = _sampleGrayPatch(ctx, bx0, byMid - eyeDist * 0.15, bx1 - bx0, eyeDist * 0.26, w, h);
-          const brSt = _patchStats(bridgePatch, Math.max(10, skinNoise * 2.1));
-          if (brSt.peakRowMean > Math.max(11, skinNoise * 2.3) && brSt.peakCov >= 0.48) {
+          const bridgePatch = _sampleGrayPatch(ctx, bx0, byMid - eyeDist * 0.18, Math.max(8, bx1 - bx0), eyeDist * 0.32, w, h);
+          const brSt = _patchStats(bridgePatch, edgeThresh);
+          if ((brSt.peakRowMean > edgeThresh && brSt.peakCov >= 0.40) || brSt.spread > Math.max(30, skinNoise * 5.0)) {
             signals += 1;
           }
-          if (brSt.peakRowMean > Math.max(20, skinNoise * 3.4) && brSt.peakCov >= 0.65) {
+          if (brSt.peakRowMean > Math.max(15, skinNoise * 2.6) && brSt.peakCov >= 0.55) {
             strongBridge = true;
+          }
+
+          // Vertical inner rims / nose-pad frame edges beside inner eye corners
+          const lInRim = _sampleGrayPatch(ctx, innerMinX - eyeDist * 0.03, byMid - eyeDist * 0.16, eyeDist * 0.13, eyeDist * 0.38, w, h);
+          const rInRim = _sampleGrayPatch(ctx, innerMaxX - eyeDist * 0.10, byMid - eyeDist * 0.16, eyeDist * 0.13, eyeDist * 0.38, w, h);
+          const lInSt = _patchStats(lInRim, edgeThresh);
+          const rInSt = _patchStats(rInRim, edgeThresh);
+          if (lInSt.peakColMean > edgeThresh && lInSt.peakColCov >= 0.35 && rInSt.peakColMean > edgeThresh && rInSt.peakColCov >= 0.35) {
+            signals += 1;
           }
         }
 
-        const lRim = _sampleGrayPatch(ctx, leftBox.x + leftBox.w * 0.15, leftBox.y + leftBox.h * 0.92, leftBox.w * 0.7, leftBox.h * 0.65, w, h);
-        const rRim = _sampleGrayPatch(ctx, rightBox.x + rightBox.w * 0.15, rightBox.y + rightBox.h * 0.92, rightBox.w * 0.7, rightBox.h * 0.65, w, h);
-        const rimThresh = Math.max(12, skinNoise * 2.4);
-        if (_patchStats(lRim, rimThresh).peakRowMean > rimThresh && _patchStats(rRim, rimThresh).peakRowMean > rimThresh) {
+        // Extended lower cheek zone (catches tight rims AND tall/large spectacle frames)
+        const lRim = _sampleGrayPatch(ctx, leftBox.x + leftBox.w * 0.10, leftBox.y + leftBox.h * 0.88, leftBox.w * 0.85, eyeDist * 0.46, w, h);
+        const rRim = _sampleGrayPatch(ctx, rightBox.x + rightBox.w * 0.05, rightBox.y + rightBox.h * 0.88, rightBox.w * 0.85, eyeDist * 0.46, w, h);
+        const lRimSt = _patchStats(lRim, edgeThresh);
+        const rRimSt = _patchStats(rRim, edgeThresh);
+        if (lRimSt.peakRowMean > edgeThresh && lRimSt.peakCov >= 0.35 && rRimSt.peakRowMean > edgeThresh && rRimSt.peakCov >= 0.35) {
           signals += 1;
         }
 
+        // Outer vertical frame edges & temple arms (checks both horizontal and vertical edges)
         if (lOuter && rOuter) {
-          const tThresh = Math.max(12, skinNoise * 2.4);
-          const lt = _sampleGrayPatch(ctx, lOuter.x * w - eyeDist * 0.24, lOuter.y * h - eyeDist * 0.14, eyeDist * 0.2, eyeDist * 0.28, w, h);
-          const rt = _sampleGrayPatch(ctx, rOuter.x * w + eyeDist * 0.04, rOuter.y * h - eyeDist * 0.14, eyeDist * 0.2, eyeDist * 0.28, w, h);
-          if (_patchStats(lt, tThresh).peakRowMean > tThresh && _patchStats(rt, tThresh).peakRowMean > tThresh) {
+          const outerMinX = Math.min(lOuter.x, rOuter.x) * w;
+          const outerMaxX = Math.max(lOuter.x, rOuter.x) * w;
+          const eyeMidY = ((ly + ry) * 0.5);
+          const lt = _sampleGrayPatch(ctx, outerMinX - eyeDist * 0.24, eyeMidY - eyeDist * 0.18, eyeDist * 0.24, eyeDist * 0.52, w, h);
+          const rt = _sampleGrayPatch(ctx, outerMaxX, eyeMidY - eyeDist * 0.18, eyeDist * 0.24, eyeDist * 0.52, w, h);
+          const ltSt = _patchStats(lt, edgeThresh);
+          const rtSt = _patchStats(rt, edgeThresh);
+          const lOuterEdge = Math.max(ltSt.peakRowMean, ltSt.peakColMean);
+          const rOuterEdge = Math.max(rtSt.peakRowMean, rtSt.peakColMean);
+          if (lOuterEdge > edgeThresh && rOuterEdge > edgeThresh) {
             signals += 1;
           }
         }
@@ -1096,7 +1138,7 @@
         } else {
           eyewearHits = Math.max(0, eyewearHits - 1);
         }
-        const eyewearBlocked = currentSourceMode === "photo" ? eyewear.detected : eyewearHits >= 3;
+        const eyewearBlocked = currentSourceMode === "photo" ? eyewear.detected : eyewearHits >= 2;
 
         if (eyewearBlocked) {
           // Repaint red bounding boxes & show clear overlay warning
@@ -1319,6 +1361,11 @@
 
       // Verify Iris or Secondary Face against Backend
       verifyIrisBtn.addEventListener("click", async () => {
+        if (biometricMode === "iris" && eyewearHits >= 2) {
+          showAlert("irisAlert", "Please remove glasses or sunglasses before verifying iris.", "danger");
+          verifyIrisBtn.disabled = true;
+          return;
+        }
         if (!currentIrisVector) {
           showAlert("irisAlert", "No biometric lock ready yet. Face the camera first.", "warning");
           return;
