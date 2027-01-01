@@ -180,6 +180,9 @@
                     <a href="../pages/verification/face-liveness.html" id="launchIrisBoothBtn" class="btn btn-ox-outline btn-sm">
                       <i class="bi bi-camera-video me-1"></i>Open Iris Camera Booth
                     </a>
+                    <button type="button" id="launchLockedBoothBtn" class="btn btn-warning fw-semibold btn-sm">
+                      <i class="bi bi-lock-fill me-1"></i>Open Locked Booth (For Voters)
+                    </button>
                     <button type="button" class="btn btn-outline-danger btn-sm" id="resetVotesBtn">
                       <i class="bi bi-arrow-counterclockwise me-1"></i>Clear Test Votes (Start Fresh)
                     </button>
@@ -601,6 +604,12 @@
         document.getElementById("bannerResultsBtn").href = `../pages/results/results.html${q}`;
         document.getElementById("launchIrisBoothBtn").href = `../pages/verification/face-liveness.html${q}`;
       }
+
+      document.getElementById("launchLockedBoothBtn").addEventListener("click", () => {
+        activateBoothLock({ electionId: activeElectionId });
+        const q = activeElectionId ? `?election_id=${encodeURIComponent(activeElectionId)}` : "";
+        window.location.href = resolvePageUrl(`pages/verification/face-liveness.html${q}`);
+      });
 
       const newElectionModal = new bootstrap.Modal(document.getElementById("newElectionModal"));
       const changePasswordModal = new bootstrap.Modal(document.getElementById("changePasswordModal"));

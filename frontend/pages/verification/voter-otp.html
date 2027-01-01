@@ -27,6 +27,16 @@
           <li class="nav-item"><a class="nav-link ox-nav-link" href="../../index.html">Home</a></li>
           <li class="nav-item"><a class="nav-link ox-nav-link" href="face-liveness.html">Iris Kiosk</a></li>
           <li class="nav-item"><a class="nav-link ox-nav-link" href="../../login.html">User Login</a></li>
+          <li class="nav-item">
+            <button type="button" class="btn btn-outline-info btn-sm" id="soundToggleBtn" data-ox-sound-toggle>
+              <i class="bi bi-volume-up-fill me-1"></i>Sound On
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="btn btn-outline-warning btn-sm" id="boothLockBtn">
+              <i class="bi bi-lock me-1"></i>Lock Booth
+            </button>
+          </li>
         </ul>
       </div>
     </div>
@@ -288,7 +298,13 @@
             opt.textContent = `${item.title} (${item.status}) • ${item.verification_mode}`;
             electionSelect.appendChild(opt);
           });
-          if (selectedElectionId && elections.some((x) => String(x.election_id) === String(selectedElectionId))) {
+          const activeLock = getBoothLock();
+          if (activeLock && activeLock.electionId && elections.some((x) => String(x.election_id) === String(activeLock.electionId))) {
+            selectedElectionId = String(activeLock.electionId);
+            electionSelect.value = selectedElectionId;
+            electionSelect.disabled = true;
+            electionSelect.title = "Locked to this election by Organizer";
+          } else if (selectedElectionId && elections.some((x) => String(x.election_id) === String(selectedElectionId))) {
             electionSelect.value = String(selectedElectionId);
           } else {
             selectedElectionId = String(elections[0].election_id);
@@ -347,6 +363,7 @@
           user: { ...(result.user || {}), otpVerified: true },
           isPreview: false
         });
+        playBeep("success");
         showAlert("verifyAlert", "Verified! Opening Voter Ballot Booth...", "success");
         const q = selectedElectionId ? `?election_id=${encodeURIComponent(selectedElectionId)}` : "";
         setTimeout(() => { window.location.href = `../../dashboards/voter.html${q}`; }, 700);
@@ -389,8 +406,10 @@
             document.getElementById("demoOtpBanner").classList.add("d-none");
           }
           document.getElementById("verifyEmailOtpForm").classList.remove("d-none");
+          playBeep("scan");
           showAlert("verifyAlert", `OTP sent (${res.delivered_via}). Enter the 6-digit code below.`, "success");
         } catch (err) {
+          playBeep("error");
           showAlert("verifyAlert", err.message, "danger");
         }
       });
@@ -410,7 +429,20 @@
           });
           proceedToBallot(res);
         } catch (err) {
+          playBeep("error");
           showAlert("verifyAlert", err.message, "danger");
+        }
+      });
+
+      document.getElementById("soundToggleBtn")?.addEventListener("click", toggleSound);
+      document.getElementById("boothLockBtn")?.addEventListener("click", () => {
+        if (isBoothLocked()) {
+          openBoothUnlockModal();
+        } else {
+          activateBoothLock({ electionId: selectedElectionId });
+          applyBoothLockUI();
+          electionSelect.disabled = true;
+          showAlert("verifyAlert", "Booth Locked! Voters stay inside the voting flow until Admin unlocks.", "warning");
         }
       });
 

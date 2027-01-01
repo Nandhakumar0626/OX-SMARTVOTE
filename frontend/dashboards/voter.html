@@ -27,6 +27,16 @@
           <li class="nav-item"><a class="nav-link ox-nav-link" href="../pages/receipts/receipt.html">My QR Receipt</a></li>
           <li class="nav-item"><a class="nav-link ox-nav-link" href="../pages/results/results.html">Live Results</a></li>
           <li class="nav-item">
+            <button type="button" class="btn btn-outline-info btn-sm" id="soundToggleBtn" data-ox-sound-toggle>
+              <i class="bi bi-volume-up-fill me-1"></i>Sound On
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="btn btn-outline-warning btn-sm d-none" id="boothLockBtn">
+              <i class="bi bi-lock-fill me-1"></i>Booth Locked
+            </button>
+          </li>
+          <li class="nav-item">
             <button type="button" class="btn btn-ox-outline btn-sm px-3" id="logoutBtn">
               <i class="bi bi-box-arrow-right me-1"></i> Exit Session
             </button>
@@ -340,17 +350,30 @@
           voted = true;
           confirmModal.hide();
           renderCandidates();
+          playBeep("success");
           showAlert("voterAlert", `Encrypted vote cast! Receipt: ${r.receipt_code}`, "success");
           setTimeout(() => { window.location.href = "../pages/receipts/receipt.html"; }, 1000);
         } catch (err) {
           confirmModal.hide();
+          playBeep("error");
           showAlert("voterAlert", err.message, "danger");
         }
       });
 
+      document.getElementById("soundToggleBtn")?.addEventListener("click", toggleSound);
+      if (isBoothLocked()) {
+        const lockBtn = document.getElementById("boothLockBtn");
+        lockBtn?.classList.remove("d-none");
+        lockBtn?.addEventListener("click", () => openBoothUnlockModal());
+        const outBtn = document.getElementById("logoutBtn");
+        if (outBtn) {
+          outBtn.innerHTML = '<i class="bi bi-arrow-left-circle me-1"></i> Return to Kiosk';
+        }
+      }
+
       document.getElementById("logoutBtn").addEventListener("click", () => {
         clearVoterSession();
-        window.location.href = "../index.html";
+        window.location.href = isBoothLocked() ? getLockedKioskUrl() : "../index.html";
       });
 
       await loadFromBackend();

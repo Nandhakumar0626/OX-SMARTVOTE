@@ -41,6 +41,16 @@
           <li class="nav-item"><a class="nav-link ox-nav-link" href="../../dashboards/voter.html">Ballot Booth</a></li>
           <li class="nav-item"><a class="nav-link ox-nav-link active" href="receipt.html">QR Receipt</a></li>
           <li class="nav-item"><a class="nav-link ox-nav-link" href="../results/results.html">Live Results</a></li>
+          <li class="nav-item">
+            <button type="button" class="btn btn-outline-info btn-sm" id="soundToggleBtn" data-ox-sound-toggle>
+              <i class="bi bi-volume-up-fill me-1"></i>Sound On
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="btn btn-outline-warning btn-sm d-none" id="boothLockBtn">
+              <i class="bi bi-lock-fill me-1"></i>Booth Locked
+            </button>
+          </li>
         </ul>
       </div>
     </div>
@@ -179,8 +189,19 @@
       if (currentReceipt.electionId) {
         document.getElementById("receiptResultsLink").href = `../results/results.html?election_id=${encodeURIComponent(currentReceipt.electionId)}`;
       }
+      document.getElementById("soundToggleBtn")?.addEventListener("click", toggleSound);
+      if (isBoothLocked()) {
+        const lockBtn = document.getElementById("boothLockBtn");
+        lockBtn?.classList.remove("d-none");
+        lockBtn?.addEventListener("click", () => openBoothUnlockModal());
+      }
+
       document.getElementById("nextVoterReceiptBtn").addEventListener("click", () => {
         clearVoterSession();
+        if (isBoothLocked()) {
+          window.location.href = getLockedKioskUrl();
+          return;
+        }
         const q = currentReceipt.electionId ? `?election_id=${encodeURIComponent(currentReceipt.electionId)}` : "";
         window.location.href = `../verification/voter-otp.html${q}`;
       });
@@ -207,8 +228,10 @@
         if (!code) return;
         try {
           const res = await apiRequest(`/receipts/verify/${encodeURIComponent(code)}`);
+          playBeep("success");
           showAlert("verifyResultBox", `Verified in database! ${res.receipt_code} — Status: ${res.status}`, "success");
         } catch (err) {
+          playBeep("error");
           showAlert("verifyResultBox", err.message, "danger");
         }
       });

@@ -53,10 +53,16 @@
         <img src="/assets/oncevote-logo.svg" alt="OnceVote Logo" class="ox-brand-badge" />
         <span>OnceVote</span>
       </a>
-      <div class="d-flex align-items-center gap-2 ms-auto">
+      <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
         <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2" id="kioskOrgBadge">
           IRIS CAMERA BOOTH
         </span>
+        <button type="button" class="btn btn-outline-info btn-sm" id="soundToggleBtn" data-ox-sound-toggle>
+          <i class="bi bi-volume-up-fill me-1"></i>Sound On
+        </button>
+        <button type="button" class="btn btn-outline-warning btn-sm" id="boothLockBtn">
+          <i class="bi bi-lock me-1"></i>Lock Booth
+        </button>
         <a href="voter-otp.html" id="switchModeLink" class="btn btn-ox-outline btn-sm">Switch Mode</a>
         <a href="../../login.html" class="btn btn-ox-primary btn-sm">User Login</a>
       </div>
@@ -367,6 +373,8 @@
       let sawBlinkDip = false;
       let peakEAR = 0;
       let eyewearHits = 0;
+      let scanReadyBeeped = false;
+      let eyewearAlertBeeped = false;
       const eyewearWarningBox = document.getElementById("eyewearWarningBox");
       const eyewearWarningTitle = document.getElementById("eyewearWarningTitle");
       const eyewearWarningMsg = document.getElementById("eyewearWarningMsg");
@@ -400,6 +408,8 @@
         currentIrisVector = null;
         irisVectorBuffer = [];
         eyewearHits = 0;
+        scanReadyBeeped = false;
+        eyewearAlertBeeped = false;
         eyewearWarningBox.classList.add("d-none");
         blinkVerified = false;
         sawBlinkDip = false;
@@ -460,7 +470,13 @@
             opt.textContent = `${item.title} (${item.status})`;
             kioskElectionSelect.appendChild(opt);
           });
-          if (selectedElectionId && elections.some((x) => String(x.election_id) === String(selectedElectionId))) {
+          const activeLock = getBoothLock();
+          if (activeLock && activeLock.electionId && elections.some((x) => String(x.election_id) === String(activeLock.electionId))) {
+            selectedElectionId = String(activeLock.electionId);
+            kioskElectionSelect.value = selectedElectionId;
+            kioskElectionSelect.disabled = true;
+            kioskElectionSelect.title = "Locked to this election by Organizer";
+          } else if (selectedElectionId && elections.some((x) => String(x.election_id) === String(selectedElectionId))) {
             kioskElectionSelect.value = String(selectedElectionId);
           } else {
             selectedElectionId = String(elections[0].election_id);
@@ -1034,6 +1050,7 @@
             vectorStatusText.textContent = `Hold on: ${fp.reason}`;
             currentIrisVector = null;
             irisVectorBuffer = [];
+            scanReadyBeeped = false;
             if (!ballotLockedAfterCast) verifyIrisBtn.disabled = true;
             clearZoomCanvas();
             return;
@@ -1067,6 +1084,10 @@
               irisVectorBuffer = [vec];
               currentIrisVector = vec;
               vectorStatusText.textContent = "Photo face scan ready";
+            }
+            if (!scanReadyBeeped && (currentSourceMode === "photo" || irisVectorBuffer.length >= 5)) {
+              scanReadyBeeped = true;
+              playBeep("scan");
             }
             landmarkBadge.className = "badge text-bg-success";
             landmarkBadge.textContent = "Face Lock Ready";
@@ -1121,6 +1142,8 @@
 
         if (!pose.ok) {
           eyewearWarningBox.classList.add("d-none");
+          eyewearAlertBeeped = false;
+          scanReadyBeeped = false;
           landmarkBadge.className = "badge text-bg-danger";
           landmarkBadge.textContent = pose.reason;
           vectorStatusText.textContent = `Hold on: ${pose.reason}`;
@@ -1141,6 +1164,11 @@
         const eyewearBlocked = currentSourceMode === "photo" ? eyewear.detected : eyewearHits >= 2;
 
         if (eyewearBlocked) {
+          if (!eyewearAlertBeeped) {
+            eyewearAlertBeeped = true;
+            playBeep("error");
+          }
+          scanReadyBeeped = false;
           // Repaint red bounding boxes & show clear overlay warning
           oCtx.strokeStyle = "#ef4444";
           oCtx.lineWidth = Math.max(2, w / 220);
@@ -1169,6 +1197,7 @@
           return;
         }
         eyewearWarningBox.classList.add("d-none");
+        eyewearAlertBeeped = false;
 
         // Anti-photo-spoof: require 1 natural eye blink in live webcam mode
         if (currentSourceMode === "photo") {
@@ -1235,6 +1264,10 @@
             currentIrisVector = vec;
             vectorStatusText.textContent = "Photo scan ready";
           }
+          if (!scanReadyBeeped && (currentSourceMode === "photo" || (blinkVerified && irisVectorBuffer.length >= 5))) {
+            scanReadyBeeped = true;
+            playBeep("scan");
+          }
           landmarkBadge.className = "badge text-bg-success";
           landmarkBadge.textContent = currentSourceMode === "webcam" ? "Blink + Iris Ready" : "Photo Iris Ready";
           livenessStatusText.textContent = currentSourceMode === "webcam" ? "Blink passed" : "Photo upload mode";
@@ -1291,6 +1324,8 @@
         sawBlinkDip = false;
         peakEAR = 0;
         eyewearHits = 0;
+        scanReadyBeeped = false;
+        eyewearAlertBeeped = false;
         eyewearWarningBox.classList.add("d-none");
         livenessStatusText.textContent = "Blink once in webcam";
         photoUploadInput.value = "";
@@ -1402,6 +1437,7 @@
             duplicateBox.classList.remove("d-none");
             ballotSection.classList.add("d-none");
             voterToken = null;
+            playBeep("error");
             showAlert("irisAlert", "DUPLICATE DETECTED — Already voted! Ballot blocked and attempt logged.", "danger");
             verifyIrisBtn.disabled = false;
             return;
@@ -1414,6 +1450,7 @@
           voterToken = data.token;
           lockedIrisVector = [...currentIrisVector];
           // Keep kiosk voter token in memory only so Admin tab localStorage stays intact
+          playBeep("success");
 
           showAlert(
             "irisAlert",
@@ -1426,6 +1463,7 @@
           ballotSection.classList.remove("d-none");
           ballotSection.scrollIntoView({ behavior: "smooth", block: "start" });
         } catch (err) {
+          playBeep("error");
           showAlert("irisAlert", err.message, "danger");
           verifyIrisBtn.disabled = false;
         }
@@ -1522,6 +1560,7 @@
               : "Earlier in this election";
             duplicateBox.classList.remove("d-none");
             ballotSection.classList.add("d-none");
+            playBeep("error");
             showAlert("irisAlert", "DUPLICATE DETECTED — Already voted!", "danger");
             return;
           }
@@ -1543,6 +1582,7 @@
 
           ballotLockedAfterCast = true;
           ballotSection.classList.add("d-none");
+          playBeep("success");
           document.getElementById("resReceiptCode").textContent = r.receipt_code;
           document.getElementById("resBallotHash").textContent = r.ballot_hash;
           document.getElementById("resTimestamp").textContent = r.issued_at
@@ -1556,6 +1596,7 @@
             "success"
           );
         } catch (err) {
+          playBeep("error");
           showAlert("irisAlert", err.message, "danger");
         }
       }
@@ -1576,6 +1617,8 @@
         sawBlinkDip = false;
         peakEAR = 0;
         eyewearHits = 0;
+        scanReadyBeeped = false;
+        eyewearAlertBeeped = false;
         eyewearWarningBox.classList.add("d-none");
         updateAlignmentMeter(0, false);
         livenessStatusText.textContent = "Blink once in webcam";
@@ -1596,6 +1639,23 @@
 
       nextVoterBtn.addEventListener("click", resetForNextVoter);
       nextVoterAfterCastBtn.addEventListener("click", resetForNextVoter);
+
+      document.getElementById("soundToggleBtn")?.addEventListener("click", toggleSound);
+      document.getElementById("boothLockBtn")?.addEventListener("click", () => {
+        if (isBoothLocked()) {
+          openBoothUnlockModal({
+            onUnlocked: () => {
+              showAlert("irisAlert", "Booth unlocked by Organizer.", "info");
+              window.location.reload();
+            }
+          });
+        } else {
+          activateBoothLock({ electionId: selectedElectionId });
+          applyBoothLockUI();
+          kioskElectionSelect.disabled = true;
+          showAlert("irisAlert", "Booth Locked for Single-System Voting! Voters cannot leave the kiosk without Admin unlock.", "warning");
+        }
+      });
 
       clearZoomCanvas();
       applyBiometricModeUi(biometricMode);
