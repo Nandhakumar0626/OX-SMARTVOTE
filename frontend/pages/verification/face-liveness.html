@@ -236,6 +236,9 @@
               <button type="button" class="btn btn-ox-primary btn-sm" id="nextVoterAfterCastBtn">
                 <i class="bi bi-person-plus me-1"></i>Next Voter
               </button>
+              <button type="button" class="btn btn-outline-primary btn-sm" id="downloadKioskQrBtn">
+                <i class="bi bi-download me-1"></i>Download QR
+              </button>
               <a href="../receipts/receipt.html" id="verifyReceiptPageLink" class="btn btn-ox-outline btn-sm">
                 <i class="bi bi-shield-check me-1"></i>Verify Receipt Page
               </a>
@@ -1630,6 +1633,7 @@
           localStorage.setItem("ox7_latest_receipt", JSON.stringify({
             receiptCode: r.receipt_code,
             orgCode,
+            electionId: selectedElectionId || "",
             electionTitle: r.election_title,
             ledgerHash: r.ballot_hash,
             timestamp: r.issued_at,
@@ -1682,6 +1686,7 @@
         }
         const autoHintEl = document.getElementById("autoResetHint");
         if (autoHintEl) autoHintEl.textContent = "";
+        localStorage.removeItem("ox7_latest_receipt");
         overlayCanvas.getContext("2d").clearRect(0, 0, overlayCanvas.width || 640, overlayCanvas.height || 480);
         rawSourceCanvas.getContext("2d").clearRect(0, 0, rawSourceCanvas.width || 640, rawSourceCanvas.height || 480);
         clearZoomCanvas();
@@ -1717,6 +1722,15 @@
 
       nextVoterBtn.addEventListener("click", resetForNextVoter);
       nextVoterAfterCastBtn.addEventListener("click", resetForNextVoter);
+      document.getElementById("downloadKioskQrBtn")?.addEventListener("click", () => {
+        const src = document.getElementById("resQrImg")?.src || "";
+        const code = (document.getElementById("resReceiptCode")?.textContent || "receipt").trim();
+        if (!src) return;
+        const a = document.createElement("a");
+        a.href = src;
+        a.download = `OnceVote-${code}.png`;
+        a.click();
+      });
 
       document.getElementById("soundToggleBtn")?.addEventListener("click", toggleSound);
       document.getElementById("boothLockBtn")?.addEventListener("click", () => {

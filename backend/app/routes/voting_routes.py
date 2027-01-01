@@ -27,8 +27,9 @@ from app.verification.iris_service import find_duplicate_iris, normalize_iris_ve
 voting_bp = Blueprint("voting", __name__, url_prefix="/api")
 
 
-def _generate_qr_base64(payload_dict: dict) -> str:
-    img = qrcode.make(json.dumps(payload_dict))
+def _generate_qr_base64(payload) -> str:
+    qr_text = payload if isinstance(payload, str) else json.dumps(payload)
+    img = qrcode.make(qr_text)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
@@ -170,11 +171,18 @@ def cast_vote():
     record_audit("BALLOT_CAST", f"Ballot receipt {receipt_code} issued", org_id)
     db.session.commit()
 
-    qr_data_url = _generate_qr_base64({
+    base_url = (request.host_url or "").rstrip("/")
+    verify_url = (
+        f"{base_url}/pages/receipts/receipt.html?code={receipt_code}"
+        if base_url
+        else ""
+    )
+    qr_payload = verify_url or {
         "platform": "OX-SMARTVOTE",
         "receipt_code": receipt_code,
         "ballot_hash": ballot_hash[:24],
-    })
+    }
+    qr_data_url = _generate_qr_base64(qr_payload)
 
     return jsonify({
         "message": "Encrypted ballot recorded anonymously.",
@@ -184,6 +192,7 @@ def cast_vote():
             "election_title": election.title,
             "issued_at": to_utc_iso(receipt.issued_at),
             "status": "RECORDED_ANONYMOUSLY",
+            "verify_url": verify_url,
             "qr_image": qr_data_url,
         },
     }), 201
