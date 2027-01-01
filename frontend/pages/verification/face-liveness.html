@@ -96,6 +96,9 @@
             </div>
           </div>
           <div class="col-12 col-lg-4 d-flex flex-column align-items-lg-end gap-2">
+            <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25 d-none" id="kioskCountdownBadge">
+              <i class="bi bi-clock me-1"></i><span id="kioskCountdownText">--</span>
+            </span>
             <select class="form-select form-select-sm bg-dark text-white border-secondary" id="kioskElectionSelect" style="max-width: 280px;">
               <option value="">Loading elections...</option>
             </select>
@@ -132,18 +135,10 @@
               <span id="eyewearWarningMsg">Please remove your specs or sunglasses so your eyes can be scanned clearly.</span>
             </div>
 
-            <div class="row g-2 mb-3">
-              <div class="col-12 col-sm-6 d-grid">
-                <button type="button" class="btn btn-ox-outline btn-sm" id="retryCameraBtn">
-                  <i class="bi bi-arrow-clockwise me-1"></i>Retry Camera
-                </button>
-              </div>
-              <div class="col-12 col-sm-6">
-                <label for="photoUploadInput" class="btn btn-outline-secondary btn-sm w-100 mb-0">
-                  <i class="bi bi-upload me-1"></i>Upload Photo (Fallback)
-                </label>
-                <input type="file" id="photoUploadInput" class="d-none" accept="image/*" />
-              </div>
+            <div class="d-grid mb-3">
+              <button type="button" class="btn btn-ox-outline btn-sm" id="retryCameraBtn">
+                <i class="bi bi-arrow-clockwise me-1"></i>Restart Webcam
+              </button>
             </div>
 
             <div class="d-grid">
@@ -237,13 +232,14 @@
               <div><strong>Ballot Hash:</strong> <span id="resBallotHash" class="font-monospace text-break"></span></div>
               <div><strong>Timestamp:</strong> <span id="resTimestamp"></span></div>
             </div>
-            <div class="d-flex flex-wrap gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
               <button type="button" class="btn btn-ox-primary btn-sm" id="nextVoterAfterCastBtn">
                 <i class="bi bi-person-plus me-1"></i>Next Voter
               </button>
-              <a href="../receipts/receipt.html" class="btn btn-ox-outline btn-sm">
+              <a href="../receipts/receipt.html" id="verifyReceiptPageLink" class="btn btn-ox-outline btn-sm">
                 <i class="bi bi-shield-check me-1"></i>Verify Receipt Page
               </a>
+              <span class="small text-muted fw-semibold ms-1" id="autoResetHint"></span>
             </div>
           </div>
           <div class="col-12 col-md-4 text-center">
@@ -276,6 +272,32 @@
     </div>
   </div>
 
+  <!-- Vote Confirmation Modal -->
+  <div class="modal fade" id="confirmKioskVoteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold"><i class="bi bi-shield-check text-success me-2"></i>Confirm Your Vote</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-2">Are you sure you want to submit your encrypted vote for:</p>
+          <div class="p-3 rounded-3 bg-light border">
+            <div class="fw-bold fs-5 text-dark" id="confirmKioskCandName">--</div>
+            <div class="small text-primary fw-semibold" id="confirmKioskCandParty">--</div>
+          </div>
+          <p class="small text-muted mt-3 mb-0">Once submitted, your biometric lock is recorded and cannot be changed.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ox-outline btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-success fw-semibold btn-sm" id="confirmKioskVoteBtn">
+            <i class="bi bi-check2-circle me-1"></i>Yes, Cast Vote
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <footer class="ox-footer mt-5">
     <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
       <span>&copy; <span data-ox-year></span> OnceVote</span>
@@ -298,10 +320,14 @@
       const zoomRawCanvas = document.getElementById("zoomRawCanvas");
 
       const retryCameraBtn = document.getElementById("retryCameraBtn");
-      const photoUploadInput = document.getElementById("photoUploadInput");
       const verifyIrisBtn = document.getElementById("verifyIrisBtn");
       const nextVoterBtn = document.getElementById("nextVoterBtn");
       const nextVoterAfterCastBtn = document.getElementById("nextVoterAfterCastBtn");
+      const confirmKioskVoteModal = new bootstrap.Modal(document.getElementById("confirmKioskVoteModal"));
+      let pendingKioskCandidateId = null;
+      let kioskCountdownTimer = null;
+      let autoResetTimer = null;
+      let electionEndedFlag = false;
 
       const trackingStatusText = document.getElementById("trackingStatusText");
       const landmarkBadge = document.getElementById("landmarkBadge");
@@ -506,6 +532,42 @@
           syncKioskSwitchLink();
           document.getElementById("kioskElectionTitle").textContent = data.election.title;
           candidates = data.candidates || [];
+
+          const cBadge = document.getElementById("kioskCountdownBadge");
+          const cText = document.getElementById("kioskCountdownText");
+          if (kioskCountdownTimer) clearInterval(kioskCountdownTimer);
+          electionEndedFlag = data.election.status === "CLOSED";
+          if (data.election.end_time) {
+            const tick = () => {
+              const diff = new Date(data.election.end_time).getTime() - Date.now();
+              if (diff <= 0) {
+                electionEndedFlag = true;
+                cText.textContent = "Voting Ended";
+                cBadge.className = "badge bg-danger text-white";
+                verifyIrisBtn.disabled = true;
+                clearInterval(kioskCountdownTimer);
+                return;
+              }
+              const m = Math.floor(diff / 60000);
+              const h = Math.floor(m / 60);
+              const s = Math.floor((diff % 60000) / 1000);
+              cText.textContent = h > 0 ? `Ends in ${h}h ${m % 60}m ${s}s` : `Ends in ${m}m ${s}s`;
+            };
+            cBadge.className = "badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25";
+            cBadge.classList.remove("d-none");
+            tick();
+            kioskCountdownTimer = setInterval(tick, 1000);
+          } else if (electionEndedFlag) {
+            cText.textContent = "Election Closed";
+            cBadge.className = "badge bg-danger text-white";
+            cBadge.classList.remove("d-none");
+          } else {
+            cBadge.classList.add("d-none");
+          }
+          if (electionEndedFlag) {
+            verifyIrisBtn.disabled = true;
+            showAlert("irisAlert", "This election is closed — voting has ended.", "warning");
+          }
         } catch (err) {
           showAlert("irisAlert", `Could not load election details (${err.message}).`, "warning");
         }
@@ -1092,7 +1154,7 @@
             landmarkBadge.className = "badge text-bg-success";
             landmarkBadge.textContent = "Face Lock Ready";
             livenessStatusText.textContent = "Eye-issue mode active";
-            if (!ballotLockedAfterCast) verifyIrisBtn.disabled = false;
+            if (!ballotLockedAfterCast && !electionEndedFlag) verifyIrisBtn.disabled = false;
           }
           return;
         }
@@ -1271,7 +1333,7 @@
           landmarkBadge.className = "badge text-bg-success";
           landmarkBadge.textContent = currentSourceMode === "webcam" ? "Blink + Iris Ready" : "Photo Iris Ready";
           livenessStatusText.textContent = currentSourceMode === "webcam" ? "Blink passed" : "Photo upload mode";
-          if (!ballotLockedAfterCast) {
+          if (!ballotLockedAfterCast && !electionEndedFlag) {
             verifyIrisBtn.disabled = false;
           }
         }
@@ -1327,14 +1389,13 @@
         scanReadyBeeped = false;
         eyewearAlertBeeped = false;
         eyewearWarningBox.classList.add("d-none");
-        livenessStatusText.textContent = "Blink once in webcam";
-        photoUploadInput.value = "";
+        livenessStatusText.textContent = biometricMode === "face" ? "Not needed in Face mode" : "Blink once in webcam";
         video.classList.remove("d-none");
         trackingStatusText.textContent = "Requesting camera access...";
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          trackingStatusText.textContent = "Camera API blocked on this URL — open http://127.0.0.1:5000 or use Upload Photo.";
-          showAlert("irisAlert", "Browser blocked webcam on insecure origin. Open http://127.0.0.1:5000 (or http://localhost:5000), or use Upload Photo.", "warning");
+          trackingStatusText.textContent = "Camera API blocked on this URL — open http://127.0.0.1:5000 or HTTPS.";
+          showAlert("irisAlert", "Browser blocked webcam on insecure origin. Open https:// or http://127.0.0.1:5000.", "warning");
           return;
         }
 
@@ -1353,15 +1414,15 @@
           webcamLoop();
         } catch (err) {
           const code = err?.name || "CameraError";
-          let hint = "Use the Upload Photo fallback button.";
+          let hint = "Connect a webcam and click Restart Webcam.";
           if (code === "NotAllowedError" || code === "PermissionDeniedError") {
-            hint = "Click the camera/lock icon in your browser address bar -> Allow Camera -> click Retry Camera.";
+            hint = "Click the camera/lock icon in your browser address bar -> Allow Camera -> click Restart Webcam.";
           } else if (code === "NotReadableError" || code === "TrackStartError") {
-            hint = "Webcam is busy in another tab/app (Zoom/Teams/Camera/old tab). Close it and click Retry Camera.";
+            hint = "Webcam is busy in another tab/app (Zoom/Teams/Camera/old tab). Close it and click Restart Webcam.";
           } else if (code === "NotFoundError" || code === "DevicesNotFoundError") {
-            hint = "No webcam detected on this PC — use Upload Photo fallback.";
+            hint = "No webcam detected on this PC — plug in a camera or use Email OTP fallback.";
           }
-          trackingStatusText.textContent = `Webcam unavailable (${code}) — use Upload Photo fallback.`;
+          trackingStatusText.textContent = `Webcam unavailable (${code}).`;
           showAlert("irisAlert", `Camera unavailable (${code}: ${err?.message || "access failed"}). ${hint}`, "warning");
         }
       }
@@ -1370,32 +1431,14 @@
 
       retryCameraBtn.addEventListener("click", startWebcam);
 
-      // Upload Photo fallback
-      photoUploadInput.addEventListener("change", async (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        stopWebcam();
-        currentSourceMode = "photo";
-        eyewearHits = 0;
-        eyewearWarningBox.classList.add("d-none");
-        video.classList.add("d-none");
-        trackingStatusText.textContent = `Analyzing uploaded photo: ${file.name}`;
-
-        const img = new Image();
-        img.onload = async () => {
-          rawSourceCanvas.width = img.naturalWidth || img.width;
-          rawSourceCanvas.height = img.naturalHeight || img.height;
-          rawSourceCanvas.getContext("2d").drawImage(img, 0, 0, rawSourceCanvas.width, rawSourceCanvas.height);
-          if (faceMesh) {
-            await faceMesh.send({ image: rawSourceCanvas });
-          }
-          URL.revokeObjectURL(img.src);
-        };
-        img.src = URL.createObjectURL(file);
-      });
-
       // Verify Iris or Secondary Face against Backend
       verifyIrisBtn.addEventListener("click", async () => {
+        if (electionEndedFlag) {
+          playBeep("error");
+          showAlert("irisAlert", "Voting time has ended — election is closed.", "warning");
+          verifyIrisBtn.disabled = true;
+          return;
+        }
         if (biometricMode === "iris" && eyewearHits >= 2) {
           showAlert("irisAlert", "Please remove glasses or sunglasses before verifying iris.", "danger");
           verifyIrisBtn.disabled = true;
@@ -1530,9 +1573,23 @@
         });
 
         document.querySelectorAll(".cast-iris-vote-btn").forEach((btn) => {
-          btn.addEventListener("click", () => submitIrisVote(btn.dataset.id));
+          btn.addEventListener("click", () => {
+            const c = candidates.find((x) => x.id === btn.dataset.id);
+            pendingKioskCandidateId = btn.dataset.id;
+            document.getElementById("confirmKioskCandName").textContent = c ? c.name : btn.dataset.id;
+            document.getElementById("confirmKioskCandParty").textContent = c ? (c.party || "Independent") : "";
+            confirmKioskVoteModal.show();
+          });
         });
       }
+
+      document.getElementById("confirmKioskVoteBtn").addEventListener("click", async () => {
+        if (!pendingKioskCandidateId) return;
+        const cid = pendingKioskCandidateId;
+        pendingKioskCandidateId = null;
+        confirmKioskVoteModal.hide();
+        await submitIrisVote(cid);
+      });
 
       async function submitIrisVote(candidateId) {
         if (!voterToken || !lockedIrisVector) {
@@ -1595,6 +1652,22 @@
             `Vote saved! ${biometricMode === "face" ? "Face lock" : "Iris lock"} saved against duplicate voting. Receipt: ${r.receipt_code}`,
             "success"
           );
+
+          if (autoResetTimer) clearInterval(autoResetTimer);
+          let secsLeft = 6;
+          const autoHintEl = document.getElementById("autoResetHint");
+          if (autoHintEl) autoHintEl.textContent = `Next voter auto-ready in ${secsLeft}s...`;
+          autoResetTimer = setInterval(() => {
+            secsLeft -= 1;
+            if (secsLeft <= 0) {
+              clearInterval(autoResetTimer);
+              autoResetTimer = null;
+              if (autoHintEl) autoHintEl.textContent = "";
+              resetForNextVoter();
+            } else if (autoHintEl) {
+              autoHintEl.textContent = `Next voter auto-ready in ${secsLeft}s...`;
+            }
+          }, 1000);
         } catch (err) {
           playBeep("error");
           showAlert("irisAlert", err.message, "danger");
@@ -1603,7 +1676,12 @@
 
       // Next Voter Reset Button
       function resetForNextVoter() {
-        photoUploadInput.value = "";
+        if (autoResetTimer) {
+          clearInterval(autoResetTimer);
+          autoResetTimer = null;
+        }
+        const autoHintEl = document.getElementById("autoResetHint");
+        if (autoHintEl) autoHintEl.textContent = "";
         overlayCanvas.getContext("2d").clearRect(0, 0, overlayCanvas.width || 640, overlayCanvas.height || 480);
         rawSourceCanvas.getContext("2d").clearRect(0, 0, rawSourceCanvas.width || 640, rawSourceCanvas.height || 480);
         clearZoomCanvas();
